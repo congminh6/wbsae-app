@@ -1,0 +1,36 @@
+# Tests on every push, and the real one-click launchers on fresh Windows and macOS machines.
+name: ci
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.10", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --frozen --python ${{ matrix.python }} pytest -q
+  launcher-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start_App.bat on a machine without uv or the app environment
+        shell: cmd
+        env: { WBSAE_SETUP_ONLY: "1" }
+        run: call launch\Start_App.bat < NUL
+      - name: The environment works
+        shell: cmd
+        run: '"%LOCALAPPDATA%\wbsae-app\env\Scripts\python.exe" -c "import wbsae, wbsae_app; print(wbsae_app.__version__, wbsae_app.wbsae_origin())"'
+      - if: always()
+        run: type startup_setup.log
+        shell: cmd
+  launcher-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: WBSAE_SETUP_ONLY=1 bash launch/Start_App.command < /dev/null
+      - if: always()
+        run: cat startup_setup.log

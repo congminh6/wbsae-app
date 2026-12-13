@@ -1,0 +1,26 @@
+# For the wbsae (sae_new) repository: copy to .github/workflows/wbsae-pypi.yml there.
+# Push a tag such as py-v1.0.1 to build the Python package in Python/ and publish it to PyPI
+# (trusted publishing: on pypi.org, add this repository, this workflow file and environment "pypi").
+name: wbsae-pypi
+on:
+  push:
+    tags: ["py-v*"]
+permissions:
+  id-token: write
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Tag and package version agree
+        run: |
+          v=$(grep -m1 '^version' Python/pyproject.toml | cut -d'"' -f2)
+          test "py-v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but version $v"; exit 1; }
+      - run: cd Python && uv run --extra test pytest -q -m "not slow"
+      - run: cd Python && uv build -o ../dist
+      - uses: softprops/action-gh-release@v2
+        with: { files: "dist/*.whl" }
+      - uses: pypa/gh-action-pypi-publish@release/v1

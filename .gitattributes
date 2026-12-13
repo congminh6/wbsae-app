@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.whl binary
+tests export-ignore
+.github export-ignore
+docs/screenshots export-ignore
+scripts/make_albania_example.py export-ignore
+wbsae_source.example.txt export-ignore

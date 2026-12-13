@@ -1,0 +1,73 @@
+schema: 1
+app_version: 0.10.1
+title: Example data (simulated)
+engine: python
+survey_path: survey.csv
+census_path: census.csv
+census_rows: household
+welfare: Y
+area: HID
+area_build: null
+area_levels:
+- name: area
+  drop: 0
+- name: region
+  drop: 2
+- name: national
+  drop: 4
+rep_level: 2
+group_level: null
+models: []
+subset: null
+crosswalk_path: null
+crosswalk_from: null
+crosswalk_to: null
+uniqid: hhid
+survey_weight: weights
+hhsize: hhsize
+census_weight: null
+survey_hhsize: hhsize
+survey_cluster: null
+covariates:
+- educ
+- elec
+- rooms
+- hhsize
+- urban
+plinevar: null
+area_means: []
+area_means_level: 0
+area_means_levels: []
+boundary_path: areas.shp
+boundary_id: HID
+boundary_level: 0
+method: h3
+welfare_log: true
+transform: none
+zvar: []
+yhat: []
+yhat2: []
+reml2_area_digits: 2
+eta: normal
+epsilon: normal
+indicators:
+- fgt0
+- fgt1
+plines:
+- 14.12
+aggids:
+- 0
+- 2
+- 4
+mcrep: 50
+bsrep: 50
+rep: 100
+appendsvy: false
+benchmark_level: null
+benchmark_indicators:
+- fgt0
+save_draws: false
+profile_vars:
+- urban
+- roof
+seed: 20261106

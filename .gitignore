@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+app_runs/
+demo_data/
+startup_setup.log
+dist/
+*.egg-info/
+wbsae_source.txt
+build/
+/examples/
+*PCACL-PF5X5S6L*

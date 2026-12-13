@@ -1,0 +1,49 @@
+# Push a tag such as v0.7.0 to publish a release:
+#  - a GitHub release with wbsae-app-<version>.zip: unzip and double-click launch\Start_App.bat
+#  - wheel and source on PyPI (pip install wbsae-app / uvx wbsae-app), once the repository variable
+#    PUBLISH_PYPI is "true" (wbsae must be on PyPI first) and PyPI trusted publishing is set up.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --frozen pytest -q
+      - run: uv build -o dist
+      - name: User zip (git archive honours export-ignore in .gitattributes)
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          git archive --format=zip --prefix="wbsae-app-$v/" -o "dist/wbsae-app-$v.zip" HEAD
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist }
+  github-release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          body: |
+            **Install:** download `wbsae-app-*.zip` below, unzip it anywhere, and double-click
+            `launch\Start_App.bat` (Windows) or `launch/Start_App.command` (macOS). The first start
+            sets up Python and the packages for your user account (a few minutes, no administrator
+            rights). Python users: `pip install wbsae-app` once it is on PyPI. See CHANGELOG.md.
+  pypi:
+    needs: build
+    if: vars.PUBLISH_PYPI == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: rm dist/*.zip
+      - uses: pypa/gh-action-pypi-publish@release/v1

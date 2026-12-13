@@ -1,0 +1,7 @@
+# Packages for Start_App_Python.bat (pip). Keep in step with pyproject.toml (a test checks).
+shiny>=1.2
+pandas>=1.5
+numpy>=1.22
+pyyaml>=6
+openpyxl>=3.1
+pyshp>=3.1.6
