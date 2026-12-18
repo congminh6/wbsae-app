@@ -55,6 +55,16 @@ if [ -n "$SRC" ]; then
     echo "      WARNING: no wbsae source code at $SRC (wbsae_source.txt); using the bundled wbsae."
   fi
 fi
+[ -n "${WBSAE_SETUP_ONLY:-}" ] || {
+  echo "[2b/3] Running environment smoke test ..."
+  PYTHONPATH="$PWD/src" "$UV" run --frozen --no-sync python scripts/smoke_test_environment.py --json >> "$LOG" 2>&1
+  if [ $? -ne 0 ]; then
+    echo "ERROR: the Python environment smoke test found missing packages."
+    tail -n 20 "$LOG"
+    read -r
+    exit 1
+  fi
+}
 [ -n "${WBSAE_SETUP_ONLY:-}" ] && { echo "Setup finished."; exit 0; }
 echo "[3/3] Starting. Your browser opens with the app; keep this window open while you use it."
 "$UV" run --frozen --no-sync wbsae-app

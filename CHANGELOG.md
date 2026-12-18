@@ -148,7 +148,7 @@ First part of the Lao workflow plan (project doc `lao-workflow-plan.md`).
 
 * **`launch\Start_App_Python.bat` for computers whose policy blocks programs in user folders**
   (App Control / AppLocker). It uses Python 3.10+ or Anaconda already approved on the computer
-  (Software Center), installs only Python packages for the user with pip (retrying with the Windows
+  (an approved source), installs only Python packages for the user with pip (retrying with the Windows
   certificate store), and runs the app as `python -m wbsae_app`: no program is downloaded or created.
   Handles Anaconda's library folders without `conda activate`. `wbsae_source.txt` works with it too.
 * `Start_App.bat` recognises a policy block (uv or Python not allowed to run) and points to it.

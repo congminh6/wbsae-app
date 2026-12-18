@@ -3,7 +3,7 @@ setlocal
 REM ============================================================
 REM  wbsae app - start with a Python already approved on this computer
 REM  For computers whose policy (App Control, AppLocker) blocks Start_App.bat.
-REM  Needs Python 3.10 or newer from Software Center, Anaconda, Miniconda or python.org.
+REM  Needs Python 3.10 or newer from your system, an approved install, Anaconda or python.org.
 REM  Installs only Python packages, for your user account; no programs are downloaded.
 REM  Keep this window open while you use the app; close it to stop.
 REM ============================================================
@@ -48,6 +48,16 @@ if errorlevel 1 (
 )
 if errorlevel 1 goto :pip_failed
 
+REM ---- 2b. smoke test the Python and optional R/Stata environments ----
+echo [2b/3] Running environment smoke test ...
+set "PYTHONPATH=%CD%\src"
+"%PY%" -m pip show wbsae shiny pandas numpy statsmodels pyshp openpyxl PyYAML >> "%LOG%" 2>&1
+"%PY%" "%CD%\scripts\smoke_test_environment.py" --json >> "%LOG%" 2>&1
+if errorlevel 1 (
+  echo       The Python smoke test found missing packages. See startup_setup.log.
+  goto :pip_failed
+)
+
 REM ---- 3. run the app from this folder (no program is created) ----
 set "PYTHONPATH=%CD%\src"
 call :use_source
@@ -67,7 +77,7 @@ exit /b
 :no_python
 echo.
 echo ERROR: no Python 3.10 or newer found on this computer.
-echo  - Install Python or Anaconda from Software Center, or ask IT for it, then start again.
+echo  - Install Python or Anaconda from an approved source or python.org, then start again.
 echo  - If Python is installed somewhere else, set WBSAE_PYTHON to the full path of python.exe.
 pause & exit /b 1
 
@@ -76,7 +86,7 @@ echo.
 echo ERROR: the packages could not be installed. What the log says:
 set "HINT="
 findstr /i /c:"certificate" /c:"SSL" "%LOG%" >nul && set "HINT=1" && echo  - Secure downloads are blocked by the network's certificate check. Ask IT how to use pip on this network (proxy or certificates), or try another network.
-findstr /i /c:"No module named pip" "%LOG%" >nul && set "HINT=1" && echo  - This Python has no pip. Use Anaconda or Python from Software Center, or ask IT.
+findstr /i /c:"No module named pip" "%LOG%" >nul && set "HINT=1" && echo  - This Python has no pip. Use a Python or Anaconda installation that includes pip, or ask IT.
 findstr /i /c:"403" /c:"407" /c:"ProxyError" /c:"Could not find a version" "%LOG%" >nul && set "HINT=1" && echo  - The network blocked the download from pypi.org. Ask IT to allow pypi.org and files.pythonhosted.org.
 findstr /i /c:"Failed to establish" /c:"getaddrinfo" /c:"timed out" "%LOG%" >nul && set "HINT=1" && echo  - No connection to the internet. The first start needs internet; later starts do not.
 findstr /i /c:"Access is denied" /c:"blocked" "%LOG%" >nul && set "HINT=1" && echo  - The computer's policy blocked part of the installation. Please send startup_setup.log to IT or to the app's authors.

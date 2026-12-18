@@ -1,4 +1,4 @@
-# wbsae app
+# Small Area Estimation Studio
 
 A guided interface for unit-level small area estimation of poverty and inequality with
 `wbsae`, the R and Python port of the World Bank Stata `sae` package. It combines
@@ -13,8 +13,8 @@ administrator rights, internet needed once. Later starts take seconds. Your brow
 app. If setup stops, the window says why; `docs/INSTALL.md` lists the fixes.
 
 **Computers that block programs in user folders** (App Control / AppLocker, common on managed
-Windows laptops; `Start_App.bat` then says the policy blocks uv): install Python 3.10 or newer, or
-Anaconda, from Software Center, then double-click `launch\Start_App_Python.bat`. It uses that
+Windows laptops; `Start_App.bat` then says the policy blocks uv): use an existing Python 3.10 or newer
+installation, or install Python or Anaconda from an approved source, then double-click `launch\Start_App_Python.bat`. It uses that
 approved Python, installs only Python packages for your account, and downloads no programs.
 
 **Python users.** With Python 3.10 or newer (Anaconda is fine), from the unzipped folder:
@@ -26,6 +26,10 @@ wbsae-app
 
 Once wbsae and the app are on PyPI this becomes `pip install wbsae-app`, or with uv simply
 `uvx wbsae-app`. Results are saved in `wbsae-app\app_runs` in your home folder.
+
+Use **Check software** on the start page after setup. It reports Python packages, whether R and
+the R `wbsae` package are available, and whether Stata is available. R and Stata are optional;
+the Stata `sae` package must be checked separately in Stata.
 
 ## Use
 
@@ -42,21 +46,36 @@ later session; every run also saves its settings.
 In Step 2, paste a list of covariate names to verify and add those available in the files. Clear
 buttons remove the current model's covariate, area-mean or alpha-variable selections.
 
+Code panels appear in the relevant data, comparison, selection, model, checks and estimation sections.
+Open a panel to view its code; one-time package setup instructions are on the start page.
+Interactive Python code requires the installed Studio; R and Stata use native code. Stata model checks
+require Stata 16 or later and write CSV tables and Stata graph files to the working directory. Selection
+requires positive survey weights, and automatic selection may differ between implementations.
+
+The scripts in **Review & check → Scripts** include the stages in order, followed by estimation and
+outputs; they repeat preparation and can take substantial time. Selection is shown for review: estimation
+uses the saved model, not an automatically changed selection. After applying selection, its original
+candidates are saved while the relevant settings still match, including for separate model groups.
+The comparison's selected domain level is saved with the settings. Unsupported Stata stages print an
+explicit warning and are skipped in the combined script; the saved estimation still runs.
+
 Each run gets its own folder under `app_runs/`, with:
 
 | File | Content |
 |---|---|
 | `config.yml` | every setting; load it from the start page to repeat or change the run |
 | `estimates.csv`, `estimates.xlsx` | estimates and MSE by area and aggregation level |
-| `model.txt`, `report.html` | first-stage model and a one-page report (with a map when boundaries are given) |
+| `model.txt`, `report.html`, `report.docx` | first-stage model and Lao-style report (HTML contains figures; Word references them separately) |
 | `scripts/run.py`, `run.R`, `run.do` | the same run in Python, R and Stata |
 | `results_full.xlsx` | everything in one workbook: area codes by level (survey vs census), covariate comparisons (all and model), model and variance components, assumption checks, stability, estimates with SE/CV/intervals by level, direct vs model, profiles |
 | `figures/`, `model.json` | maps, diagnostic and comparison plots (SVG); the fitted model |
 | `run.log`, `run_info.json` | messages and the versions used |
 
-The Python script reproduces the app's numbers exactly. R and Stata use other random number
-generators, so their simulated estimates differ by Monte Carlo error only. Model coefficients
-and variance components are identical.
+The Python estimation script is tested against the app's numbers. R and Stata use different random
+number generators; their simulated estimates and diagnostic folds can differ. Selection and diagnostic
+implementations can also differ, so check the reported results before relying on them. Weighted
+twentiles break welfare ties by weight for consistent results regardless of row order; tied values can
+therefore yield different lines from earlier versions.
 
 If setup fails, see `docs/INSTALL.md`, or send `startup_setup.log` from the app folder.
 

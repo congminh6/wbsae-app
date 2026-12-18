@@ -35,15 +35,15 @@ if errorlevel 1 (
 )
 if errorlevel 1 goto :policy_blocked
 echo.
-echo This computer's security policy does not allow uv to run from your user folder.
-echo Use launch\Start_App_Python.bat instead: it works with Python 3.10 or newer from Software Center
-echo or Anaconda, and installs only Python packages. See docs\INSTALL.md.
-pause & exit /b 1
-
-:setup_failed
 
 call :use_source
 if defined WBSAE_SETUP_ONLY (echo Setup finished. & exit /b 0)
+echo [2b/3] Running environment smoke test ...
+"%UV%" run --frozen --no-sync python scripts\smoke_test_environment.py --json >> "%LOG%" 2>&1
+if errorlevel 1 (
+  echo       The Python environment smoke test found missing packages. See startup_setup.log.
+  goto :setup_failed
+)
 echo [3/3] Starting. Your browser opens with the app; keep this window open while you use it.
 "%UV%" run --frozen --no-sync wbsae-app
 if errorlevel 1 pause
@@ -79,7 +79,7 @@ REM ---------------------------------------------------------------------------
 echo.
 echo ERROR: could not install uv, the tool that sets up Python for this app.
 echo  - Your computer may block downloads from astral.sh. Ask IT to install "uv",
-echo    or install Python 3.10 or newer from Software Center or python.org and start again.
+echo    or install Python 3.10 or newer from an approved source or python.org and start again.
 echo  - If uv is installed somewhere else, set WBSAE_UV to the full path of uv.exe.
 echo  Details: startup_setup.log in the app folder.
 pause & exit /b 1
@@ -89,11 +89,11 @@ echo.
 echo ERROR: setup did not finish. What the log says:
 set "HINT="
 findstr /i /c:"certificate" /c:"UnknownIssuer" /c:"invalid peer" "%LOG%" >nul && set "HINT=1" && echo  - Secure downloads are blocked by the network's certificate check. Try another network or off VPN, or ask IT to allow pypi.org, files.pythonhosted.org and github.com.
-findstr /i /c:"python-build-standalone" /c:"No interpreter found" /c:"Failed to download Python" "%LOG%" >nul && set "HINT=1" && echo  - Python could not be downloaded. Install Python 3.10 or newer from Software Center or python.org, then start again: the app will use it.
+findstr /i /c:"python-build-standalone" /c:"No interpreter found" /c:"Failed to download Python" "%LOG%" >nul && set "HINT=1" && echo  - Python could not be downloaded. Install Python 3.10 or newer from an approved source or python.org, then start again: the app will use it.
 findstr /i /c:"os error 32" /c:"being used by another process" /c:"Access is denied" "%LOG%" >nul && set "HINT=1" && echo  - A file is locked. Close other wbsae app windows and try again. If it repeats, restart the computer.
 findstr /i /c:"dns error" /c:"timed out" /c:"Connection refused" /c:"error sending request" "%LOG%" >nul && set "HINT=1" && echo  - No connection to the internet. The first start needs internet; later starts do not.
 findstr /i /c:"403 Forbidden" /c:"407" /c:"not found in the package registry" /c:"Failed to fetch" "%LOG%" >nul && set "HINT=1" && echo  - The network blocked a download. Ask IT to allow pypi.org, files.pythonhosted.org and github.com, or try another network.
-findstr /i /c:"blocked by group policy" /c:"Application Control" /c:"os error 4551" /c:"os error 1260" /c:"has been blocked" "%LOG%" >nul && set "HINT=1" && echo  - This computer's policy blocks the Python that uv sets up. Use launch\Start_App_Python.bat instead, with Python from Software Center.
+findstr /i /c:"blocked by group policy" /c:"Application Control" /c:"os error 4551" /c:"os error 1260" /c:"has been blocked" "%LOG%" >nul && set "HINT=1" && echo  - This computer's policy blocks the Python that uv sets up. Use launch\Start_App_Python.bat instead with an existing approved Python.
 findstr /i /c:"Distribution not found" "%LOG%" >nul && set "HINT=1" && echo  - Files are missing from the app folder. Download the complete app again and unzip all of it.
 if not defined HINT echo  - Not a known problem. Please send startup_setup.log from the app folder.
 echo.
