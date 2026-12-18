@@ -216,10 +216,14 @@ def build(run_dir, cfg, est: pd.DataFrame, pre: dict, mp: dict, figs: Dict[str, 
     fgt0 = next((c for c in cols if c.startswith("avg_fgt0")), None)
     main = fgt0 or ("Mean" if "Mean" in cols else next(iter(cols)))
     share = results.is_share(main)
-    d = Doc(cfg.title or "Small area estimates of poverty")
+    d = Doc(cfg.title or f"{APP_NAME} report")
     m = METHODS[cfg.method]
-    meta = (f'<p class="m">Method: {E(m.label)}. App {E(str((info or {}).get("app", "")))}, wbsae '
-            f'{E(str((info or {}).get("wbsae", "")))}. Generated from the run in {E(run_dir.name)}.</p>')
+    from . import APP_NAME
+    meta = (f'<p class="m">Produced with {E(APP_NAME)} {E(str((info or {}).get("app", "")))} '
+            f'using wbsae {E(str((info or {}).get("wbsae", "")))}. Method: {E(m.label)}. '
+            f'Generated from the run in {E(run_dir.name)}.</p>')
+    d.p(f"Produced with {APP_NAME} {(info or {}).get('app', '')} using wbsae "
+        f"{(info or {}).get('wbsae', '')}. Method: {m.label}.", muted=True)
     rep_k = cfg.rep_level if (cfg.rep_level is not None and cfg.rep_level in lv) else None
     top = max(lv)
 
@@ -251,8 +255,14 @@ def build(run_dir, cfg, est: pd.DataFrame, pre: dict, mp: dict, figs: Dict[str, 
                    f"{len(cfg.models)} separate models by {lab(cfg.group_level, False)}, recombined.")
     d.ul(bullets)
 
-    # 2. data
-    d.h("2. Data")
+    # 2. introduction
+    d.h("2. Introduction")
+    d.p("This report summarizes a small area estimation (SAE) analysis that combines a household survey "
+        "with a census to produce poverty and welfare estimates for local areas. SAE uses the survey to "
+        "model welfare and the census to distribute predictions across people and places.")
+
+    # 3. data
+    d.h("3. Data")
     ac = pre.get("area_cmp")
     d.p(f"Survey: {cfg.survey_path}. Census: {cfg.census_path} (one row per {cfg.census_rows}). Welfare: "
         f"{cfg.welfare}{' (in logs)' if cfg.welfare_log else ''}. Area code: {cfg.area}"
@@ -279,8 +289,8 @@ def build(run_dir, cfg, est: pd.DataFrame, pre: dict, mp: dict, figs: Dict[str, 
         d.table(pre["groups"], caption="Models: units, survey households and census population",
                 fmt={"census_population": lambda v: f"{v:,.0f}"})
 
-    # 3. comparability
-    d.h("3. Comparability of survey and census")
+    # 4. comparability
+    d.h("4. Comparability of survey and census")
     cmp = pre.get("cmp", {})
     if "all" in cmp:
         a = cmp["all"]
@@ -299,8 +309,8 @@ def build(run_dir, cfg, est: pd.DataFrame, pre: dict, mp: dict, figs: Dict[str, 
     elif grouped:
         d.p("Each model compared its covariates on its own data: see models/<model>/results_full.xlsx.")
 
-    # 4. model
-    d.h("4. Model")
+    # 5. method
+    d.h("5. Method")
     d.p(f"Method: {m.label}. Welfare {'in logs' if cfg.welfare_log else 'in levels'}; transformation: "
         f"{TRANSFORMS.get(cfg.transform, cfg.transform) if not grouped else 'per model'}.")
     if mp:
@@ -319,7 +329,7 @@ def build(run_dir, cfg, est: pd.DataFrame, pre: dict, mp: dict, figs: Dict[str, 
             d.table(mp["stability_summary"], caption="Stability: refits without a tenth of the areas at a time")
     if "checks" in pre:
         ck = pre["checks"]
-        d.h("Checks", 2)
+        d.h("Model checks", 2)
         d.table(ck["normality"][["variable", "n", "skew", "kurt", "shapiro_w", "shapiro_p", "reading"]],
                 caption="Normality (Shapiro-Wilk on at most 5,000 values)")
         for name, cap in (("check_density_welfare.svg", "Welfare on the model scale: density with the normal curve"),
@@ -351,8 +361,8 @@ def build(run_dir, cfg, est: pd.DataFrame, pre: dict, mp: dict, figs: Dict[str, 
                                                                  "area share": lambda v: f"{100 * v:.1f}%",
                                                                  "twentile gap (pts)": lambda v: f"{v:.1f}"})
 
-    # 5. validation
-    d.h("5. Validation")
+    # 6. validation
+    d.h("6. Validation")
     if rep is not None and not rep.empty:
         d.p("The model takes its welfare distribution from the survey; where the survey is representative its own "
             "estimates are reliable, so the model should agree with them there.")
@@ -368,8 +378,8 @@ def build(run_dir, cfg, est: pd.DataFrame, pre: dict, mp: dict, figs: Dict[str, 
             d.fig(figs.get(f"survey_vs_model_{main}_L{rep_k}.svg", ""), f"{cols[main]} by {lab(rep_k, False)}: "
                   "survey and model")
 
-    # 6. results
-    d.h("6. Results")
+    # 7. results
+    d.h("7. Results")
     for k in lv:
         t = est[est["level"] == k]
         show = ["Unit"] + [c for c in ("nIndividuals",) if c in t] + [c for c in cols if c in t and not
@@ -393,11 +403,33 @@ def build(run_dir, cfg, est: pd.DataFrame, pre: dict, mp: dict, figs: Dict[str, 
             if f:
                 d.fig(f, f"{cols[main]}{cap}, by {lab(k, False)}")
 
-    # 7. appendix
-    d.h("7. Appendix")
+    # 8. conclusions
+    d.h("8. Conclusions and recommendations")
+    d.ul([
+        "Prioritize further analysis and policy targeting in areas with high poverty rates and large numbers of poor people.",
+        "Use coefficient-of-variation measures to distinguish relatively precise estimates from estimates that need caution.",
+        "Repeat the model after improving covariates or data coverage if model checks identify instability or poor fit.",
+    ])
+
+    # 9. limitations
+    d.h("9. Limitations")
+    d.p("Results depend on the survey and census years, welfare definitions, area coverage, selected covariates "
+        "and model assumptions. Model-based estimates do not replace the need for representative survey data "
+        "and independent validation.")
+
+    # 10. appendix
+    d.h("10. Appendices")
     d.p("All tables are in results_full.xlsx (estimates at every level with standard errors, CVs and 95% intervals, "
         "covariate comparisons, model, checks); figures in figures/; Python, R and Stata scripts that reproduce the "
         "run in scripts/." + (" Each model's own workbook, report and scripts are in models/." if grouped else ""))
+    d.p(f"Produced with {APP_NAME} {(info or {}).get('app', '')}.")
+
+    d.h("11. References")
+    d.ul([
+        "World Bank/PovMap and small area estimation methodology.",
+        "Corral, Molina and Nguyen (2021), poverty mapping methods implemented by wbsae.",
+        "Elbers, Lanjouw and Lanjouw (2003); Molina and Rao (2010); Marhuenda et al. (2017).",
+    ])
     out = [run_dir / "report.html", run_dir / "report.docx"]
     out[0].write_text(d.html(meta), encoding="utf-8")
     d.docx(out[1])
