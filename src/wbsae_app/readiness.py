@@ -324,6 +324,12 @@ def _check_one(cfg: RunConfig) -> List[Issue]:
         add(ERROR, "Model", "The weighted log-shift (lnskew_w) needs a survey weight.")
     if alpha_vars(cfg) and not m.zvar:
         add(WARNING, "Model", f"{m.label} has no alpha model; the alpha-model variables are ignored.")
+    if m.zvar and ok_a and ok_y and cfg.covariates:
+        from .prep import require_model_sample
+        try:
+            require_model_sample(cfg, svy)
+        except ValueError as e:
+            add(ERROR, "Model", str(e))
     if m.twofold and ok_a:
         digits = len(str(int(cen[cfg.area].max())))
         if not 1 <= cfg.reml2_area_digits < digits:

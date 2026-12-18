@@ -23,6 +23,7 @@ import pandas as pd
 
 from .fitmodel import Y, _data, _varest
 from .methods import METHODS
+from .prep import require_model_sample
 
 
 def _phi(x):
@@ -40,9 +41,11 @@ def _fit(cfg, d):
 
 
 def check(cfg, svy: pd.DataFrame, k: int = 10, seed: int = 20261126) -> dict:
+    require_model_sample(cfg, svy)
     d = _data(cfg, svy)
     cols = [Y, cfg.area] + list(cfg.covariates) + ([cfg.survey_weight] if cfg.survey_weight else [])
     d = d.dropna(subset=list(dict.fromkeys(cols)))
+    require_model_sample(cfg, d)
     areas = np.unique(d[cfg.area].to_numpy())
     k = int(min(k, max(2, len(areas) // 5)))
     rng = np.random.default_rng(seed)

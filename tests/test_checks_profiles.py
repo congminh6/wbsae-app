@@ -67,6 +67,28 @@ def test_moments():
 
 
 # ---- stability ----
+@pytest.mark.parametrize("check_model", [fitmodel.fit, stability.check])
+@pytest.mark.parametrize("problem", ["missing", "small_areas"])
+def test_model_checks_explain_empty_survey_sample(demo, check_model, problem):
+    svy = svy_of(demo)
+    if problem == "missing":
+        svy.loc[svy.index[::2], demo.covariates[0]] = np.nan
+        svy.loc[svy.index[1::2], demo.covariates[1]] = np.nan
+        message = "No complete survey rows"
+    else:
+        svy[demo.area] = np.arange(len(svy))
+        message = "each survey area has fewer than 3"
+    with pytest.raises(ValueError, match=message):
+        check_model(demo, svy)
+
+
+def test_stability_reports_areas_lost_after_complete_case_filter(demo):
+    svy = svy_of(demo)
+    svy.loc[svy.groupby(demo.area).cumcount() >= 2, demo.covariates[0]] = np.nan
+    with pytest.raises(ValueError, match="each survey area has fewer than 3"):
+        stability.check(demo, svy)
+
+
 def test_stability_demo_is_stable(demo):
     r = stability.check(demo, svy_of(demo))
     assert r["k"] == 10 and len(r["folds"]) == 10 and r["areas"]["area"].nunique() == 280

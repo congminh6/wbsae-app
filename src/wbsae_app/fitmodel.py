@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from .methods import METHODS
-from .prep import derived_names
+from .prep import derived_names, require_model_sample
 
 Y = "_wbsae_y"
 
@@ -56,6 +56,7 @@ def _data(cfg, svy):
 def fit(cfg, svy: pd.DataFrame) -> dict:
     """First-stage fit with diagnostics. `svy` must be the prepared survey (prep.prepare)."""
     import wbsae
+    require_model_sample(cfg, svy)
     d = _data(cfg, svy)
     m = METHODS[cfg.method]
     kw = {}

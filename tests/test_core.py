@@ -78,6 +78,33 @@ def test_readiness_errors(demo, change, fragment):
     assert any(fragment.lower() in m.lower() for m in msgs), msgs
 
 
+@pytest.mark.parametrize("problem, message", [
+    ("missing", "No complete survey rows"),
+    ("small_areas", "each survey area has fewer than 3"),
+])
+def test_readiness_blocks_empty_model_sample(demo, tmp_path, problem, message):
+    svy = pd.read_csv(demo.survey_path)
+    if problem == "missing":
+        svy.loc[svy.index[::2], demo.covariates[0]] = np.nan
+        svy.loc[svy.index[1::2], demo.covariates[1]] = np.nan
+    else:
+        svy[demo.area] = np.arange(100000, 100000 + len(svy))
+    path = tmp_path / "survey.csv"
+    svy.to_csv(path, index=False)
+    cfg = RunConfig.from_dict({**demo.to_dict(), "survey_path": str(path)})
+    assert any(message in i.message for i in check(cfg) if i.level == ERROR)
+
+
+@pytest.mark.parametrize("method", ["reml", "reml2"])
+def test_reml_readiness_does_not_apply_lmm_area_size_rule(demo, tmp_path, method):
+    svy = pd.read_csv(demo.survey_path)
+    svy[demo.area] = np.arange(100000, 100000 + len(svy))
+    path = tmp_path / "survey.csv"
+    svy.to_csv(path, index=False)
+    cfg = RunConfig.from_dict({**demo.to_dict(), "survey_path": str(path), "method": method})
+    assert not any("each survey area has fewer than 3" in i.message for i in check(cfg))
+
+
 def test_person_rows_warning(demo):
     cfg = RunConfig.from_dict({**demo.to_dict(), "census_rows": "person"})
     assert any("population totals are wrong" in i.message for i in check(cfg))

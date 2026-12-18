@@ -50,9 +50,38 @@ def test_package_written_by_every_run(two_runs):
     est0 = pd.read_excel(wb, "Estimates L0")
     c = next(x for x in est0 if x.startswith("avg_fgt0") and not x.endswith(("_se", "_lo95", "_hi95", "_cv_%")))
     assert (est0[f"{c}_lo95"] <= est0[c]).all() and (est0[f"{c}_lo95"] >= 0).all()
+    wb.close()
     figs = [p.name for p in (rd / package.FIGURES).iterdir()]
     assert any(f.startswith("map_") for f in figs) and any(f.startswith("diagnostics_") for f in figs)
     assert all((rd / package.FIGURES / f).read_text().startswith("<svg xmlns=") for f in figs if f.endswith(".svg"))
+
+
+def test_model_sheet_matches_step3_fit(two_runs):
+    from wbsae_app import fitmodel
+    from wbsae_app.prep import prepare
+
+    _, (rd, _) = two_runs
+    cfg = RunConfig.load(rd / "config.yml")
+    svy, _ = prepare(cfg, pd.read_csv(cfg.survey_path), pd.read_csv(cfg.census_path))
+    expected = fitmodel.fit(cfg, svy)["coef"]
+    actual = pd.read_excel(rd / package.WORKBOOK, sheet_name="Model")
+    pd.testing.assert_frame_equal(actual, expected, check_dtype=False, rtol=1e-12, atol=1e-14)
+
+
+def test_final_model_sections_for_grouped_and_missing_alpha():
+    from wbsae_app.app import model_section
+
+    summary = (
+        "==== Model 1: north ====\nOLS model:\nvar 1\n\nAlpha model:\na 2\n\n"
+        "GLS model:\nvar 3\n\nModel settings\nother\n"
+        "==== Model 2: south ====\nOLS model:\nvar 4\n\nGLS model:\nvar 5\n\nModel settings\n"
+    )
+    gls = model_section(summary, "gls")
+    assert "north" in gls and "var 3" in gls and "south" in gls and "var 5" in gls
+    assert "var 1" not in gls and "other" not in gls
+    alpha = model_section(summary, "alpha")
+    assert "a 2" in alpha and "south" in alpha and "No separate ALPHA model" in alpha
+    assert model_section("Mixed-effects REML regression\n", "alpha") == ""
 
 
 def test_zip_and_ensure(two_runs, tmp_path):

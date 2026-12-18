@@ -36,6 +36,12 @@ Once wbsae and the app are on PyPI this becomes `pip install wbsae-app`, or with
 3. Go through the steps: input data, map variables, model, indicators, then **Check data readiness**
    and **Run model**.
 
+Selections stay in place as you move between steps. Use **Save settings** to download them for a
+later session; every run also saves its settings.
+
+In Step 2, paste a list of covariate names to verify and add those available in the files. Clear
+buttons remove the current model's covariate, area-mean or alpha-variable selections.
+
 Each run gets its own folder under `app_runs/`, with:
 
 | File | Content |
@@ -57,6 +63,13 @@ If setup fails, see `docs/INSTALL.md`, or send `startup_setup.log` from the app 
 Maps: add an area boundary file in step 1 (GeoJSON, or a shapefile as `.shp` or `.zip`; other
 formats such as GeoPackage: export to GeoJSON first) and choose its code column in step 2. The
 codes can be area codes or a higher level of the area code.
+
+For the Step 3 model check and H3/ELL methods, survey areas need at least three records, and at
+least some records must have all selected model variables. Check the area code and missing values
+if no survey rows remain.
+Step 7 shows the final run's OLS, GLS and alpha model outputs when the chosen method reports them.
+After changing settings, press **Fit model** again in Step 3. Outdated coefficients and full model
+output are hidden until refitted; both displays come from the same fit.
 
 Separate models by group (e.g. one per province, as the Lao poverty map): choose the group level
 in step 1, write the groups in step 2 and set each model up on its own data; results are recombined

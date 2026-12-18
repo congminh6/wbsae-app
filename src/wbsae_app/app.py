@@ -14,9 +14,11 @@ Design rules (docs/DESIGN.md):
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import html
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -342,7 +344,9 @@ app_ui = ui.page_fluid(
                                                      "as covariates. They capture local conditions and reduce the area "
                                                      "effect, and so the MSE. Any census variable can be used, also "
                                                      "ones not in the survey."), choices={}, multiple=True,
-                                                     width="100%")),
+                                                     width="100%"),
+                                  ui.input_action_button("clear_area_means", "Clear area-mean variables",
+                                                         class_="btn-sm btn-outline-secondary")),
                            ui.div(sec("\u00a0"),
                                   ui.input_select("area_means_level", lab("Averaged over", "The level of the means: the "
                                                   "area itself, or a higher level (area code without its last digits)."),
@@ -357,6 +361,17 @@ app_ui = ui.page_fluid(
                        ui.input_selectize("covariates", lab("Covariates", "Variables in both files with the same "
                                           "definition, and area means. Compare them below before choosing.", True),
                                           choices={}, multiple=True, width="100%"),
+                       ui.input_action_button("clear_covariates", "Clear covariates", class_="btn-sm btn-outline-secondary"),
+                       ui.tags.details(
+                           ui.tags.summary("Paste a covariate list", style="font-size:.85rem;margin:.5rem 0"),
+                           ui.p("Paste names separated by spaces, commas, semicolons or new lines. Matching is "
+                                "case-sensitive. Matched numeric variables in both files, and available area means, "
+                                "are added to the current model.", class_="text-muted", style="font-size:.82rem"),
+                           ui.input_text_area("covariates_text", None, rows=3, width="100%",
+                                              placeholder="educ elec rooms"),
+                           ui.input_action_button("match_covariates", "Verify and add matched variables",
+                                                  class_="btn-sm btn-outline-primary"),
+                           ui.output_ui("match_covariates_result")),
                        part("Compare survey and census"),
                        ui.div(ui.div(ui.tags.b("Compare survey and census", style="font-size:.95rem"),
                                      ui.div(ui.input_select("cmp_level", None, {"": "National only"} | {
@@ -402,7 +417,9 @@ app_ui = ui.page_fluid(
                                                                           width="100%"),
                                                        ui.input_selectize("yhat2", lab("… with the squared prediction",
                                                                           "As above, with the squared prediction."),
-                                                                          choices={}, multiple=True, width="100%")),
+                                                                          choices={}, multiple=True, width="100%"),
+                                                       ui.input_action_button("clear_alpha", "Clear alpha variables",
+                                                                              class_="btn-sm btn-outline-secondary")),
                                   ui.panel_conditional("input.method === 'reml2'",
                                                        ui.input_numeric("reml2_area_digits", lab("Area level",
                                                                         "The area is the area code without its last "
@@ -550,6 +567,12 @@ app_ui = ui.page_fluid(
                        ui.output_ui("results_head"),
                        ui.layout_columns(ui.input_select("res_ind", "Indicator", {}),
                                          ui.input_select("res_level", "Level", {}, width="100%"), col_widths=(6, 5)),
+                       part("OLS model"),
+                       ui.output_ui("result_ols"),
+                       part("GLS model"),
+                       ui.output_ui("result_gls"),
+                       part("Alpha model"),
+                       ui.output_ui("result_alpha"),
                        part("Survey vs model"),
                        ui.div(ui.tags.b("Survey vs model where the survey is representative", style="font-size:.95rem"),
                               ui.p("The model takes its welfare distribution from the survey, so the first check is "
@@ -630,6 +653,40 @@ app_ui = ui.page_fluid(
 def _choices(cols, optional=False):
     d = {c: c for c in cols}
     return ({NONE: "(not used)"} | d) if optional else d
+
+
+def model_section(summary: str, kind: str) -> str:
+    """Extract the actual fitted model's printed section, retaining group labels."""
+    groups = re.split(r"(?m)^(==== Model .+ ====)\s*$", summary)
+    if len(groups) > 1:
+        return "\n\n".join(
+            f"{groups[i]}\n{model_section(groups[i + 1], kind) or f'No separate {kind.upper()} model was reported.'}"
+            for i in range(1, len(groups), 2)
+        )
+    sections = {"ols": "OLS model:", "gls": "GLS model:", "alpha": "Alpha model:"}
+    out, lines, group, active = [], [], "", False
+
+    def finish():
+        if lines:
+            out.append((group + "\n" if group else "") + "\n".join(lines).strip())
+            lines.clear()
+
+    for line in summary.splitlines():
+        text = line.strip()
+        if text.startswith("==== Model ") and text.endswith(" ===="):
+            finish()
+            group, active = text, False
+        elif text in sections.values():
+            finish()
+            active = text == sections[kind]
+        elif active and text in ("Model settings", "Beta model diagnostics", "Alpha model diagnostics",
+                                 "Model parameters"):
+            finish()
+            active = False
+        elif active:
+            lines.append(line)
+    finish()
+    return "\n\n".join(out)
 
 
 def _pick_file(kind: str) -> str:
@@ -718,6 +775,7 @@ def server(input, output, session):
     fit_res = reactive.value(None)      # model check
     sel_res = reactive.value(None)      # covariate selection (to apply)
     stab_res = reactive.value(None)     # stability check
+    covariate_match = reactive.value(None)
 
     # ---------------- navigation ----------------
     def goto(step):
@@ -1383,11 +1441,11 @@ def server(input, output, session):
 
     @reactive.effect
     @reactive.event(input.demo_run)
-    def _demo():
+    async def _demo():
         from .demo import make_demo
         with ui.Progress() as p:
-            p.set(message="Creating simulated data …")
-            cfg = make_demo(runner.runs_root().parent / "demo_data")
+            p.set(message="Creating simulated data …", detail="Please wait while the demo files are prepared.")
+            cfg = await asyncio.to_thread(make_demo, runner.runs_root().parent / "demo_data")
         apply_config(cfg)
         ui.notification_show("Demo loaded: simulated survey (2,800 households in 280 areas) and census "
                              "(about 20,000 households in 400 areas).", type="message")
@@ -1460,15 +1518,25 @@ def server(input, output, session):
                                           f"code columns: {', '.join(bcols) or 'none found'}")
             except Exception as e:  # noqa: BLE001
                 info["boundary"] = ("err", str(e))
+        if not cfg and any(info.get(key, (None,))[0] == "err" for key in ("survey", "census")):
+            file_info.set(info)
+            ui.notification_show("Could not read the survey or census file. Previous column selections "
+                                 "have been kept; correct the file path and read again.", type="warning", duration=10)
+            return
+        first_read = not cols()["survey"]
         cols.set(out)
         file_info.set(info)
+        boundary_id = cfg.boundary_id if cfg else input.boundary_id()
+        if boundary_id and boundary_id not in bcols:
+            ui.notification_show(f"Boundary code column '{boundary_id}' is not in the boundary file; "
+                                 "choose another column.", type="warning", duration=10)
         ui.update_selectize("boundary_id", choices=_choices(bcols),
-                            selected=(cfg.boundary_id if cfg and cfg.boundary_id in bcols
-                                      else next((c for c in bcols if c == (cfg.area if cfg else input.area())), None)))
-        update_variable_choices(out, pending())
+                            selected=(boundary_id if boundary_id in bcols
+                                      else next((c for c in bcols if c == (cfg.area if cfg else input.area())), [])))
+        update_variable_choices(out, pending(), first_read)
         pending.set(None)
 
-    def update_variable_choices(c, cfg=None):
+    def update_variable_choices(c, cfg=None, first_read=False):
         try:
             svy = read_table(cfg.survey_path if cfg else input.survey_path()) if c["survey"] else None
             cen = read_table(cfg.census_path if cfg else input.census_path()) if c["census"] else None
@@ -1477,32 +1545,51 @@ def server(input, output, session):
         sn = numeric_columns(svy) if svy is not None else []
         cn = numeric_columns(cen) if cen is not None else []
         both = [x for x in sn if x in set(cn)]
-        sel = (lambda k: getattr(cfg, k) or NONE) if cfg else (lambda k: None)
-        ui.update_selectize("welfare", choices=_choices(sn), selected=sel("welfare"))
-        ui.update_selectize("survey_weight", choices=_choices(sn, True), selected=sel("survey_weight"))
-        ui.update_selectize("survey_cluster", choices=_choices(sn, True), selected=sel("survey_cluster"))
-        ui.update_selectize("uniqid", choices=_choices(cn), selected=sel("uniqid"))
-        ui.update_selectize("hhsize", choices=_choices(cn, True), selected=sel("hhsize"))
-        ui.update_selectize("plinevar", choices=_choices(cn, True), selected=sel("plinevar"))
-        ui.update_selectize("area", choices=_choices(both), selected=sel("area") if not (cfg and cfg.area_build) else None)
+        missing = []
+
+        def update_choice(key, choices, selected, multiple=False):
+            values = list(selected or []) if multiple else ([selected] if selected else [])
+            kept = [v for v in values if v in choices]
+            missing.extend(f"{key}: {v}" for v in values if v not in choices)
+            ui.update_selectize(key, choices=choices, selected=kept if multiple or not kept else kept[0])
+
+        def sel(key):
+            return (getattr(cfg, key) if cfg else input[key]()) or None
+
+        update_choice("welfare", _choices(sn), sel("welfare"))
+        update_choice("survey_weight", _choices(sn, True), sel("survey_weight"))
+        update_choice("survey_cluster", _choices(sn, True), sel("survey_cluster"))
+        update_choice("uniqid", _choices(cn), sel("uniqid"))
+        update_choice("hhsize", _choices(cn, True), sel("hhsize"))
+        update_choice("plinevar", _choices(cn, True), sel("plinevar"))
+        update_choice("area", _choices(both), None if cfg and cfg.area_build else sel("area"))
         bparts = (cfg.area_build or {}).get("parts", []) if cfg else []
         for i in range(1, 5):
             p = bparts[i - 1] if i <= len(bparts) else {}
-            ui.update_selectize(f"ab_svy_{i}", choices=_choices(sn, True), selected=p.get("survey") or None)
-            ui.update_selectize(f"ab_cen_{i}", choices=_choices(cn, True), selected=p.get("census") or None)
-        ui.update_selectize("survey_hhsize", choices=_choices(sn, True),
-                            selected=sel("survey_hhsize") if cfg else (input.hhsize() if input.hhsize() in sn else None))
-        ui.update_selectize("census_weight", choices=_choices(cn, True), selected=sel("census_weight"))
-        ui.update_selectize("area_means", choices=_choices(cn), selected=list(cfg.area_means) if cfg else None)
+            for side, columns, field in (("svy", sn, "survey"), ("cen", cn, "census")):
+                key = f"ab_{side}_{i}"
+                update_choice(key, _choices(columns, True), p.get(field) if cfg else input[key]())
+        survey_hhsize = sel("survey_hhsize")
+        if not cfg and first_read and not survey_hhsize and input.hhsize() in sn:
+            survey_hhsize = input.hhsize()
+        update_choice("survey_hhsize", _choices(sn, True), survey_hhsize)
+        update_choice("census_weight", _choices(cn, True), sel("census_weight"))
+        means = list(sel("area_means") or [])
+        update_choice("area_means", _choices(cn), means, multiple=True)
         catn = [c for c in cn if cen is not None and cen[c].nunique() <= 30]
-        ui.update_selectize("profile_vars", choices=_choices(catn), selected=list(cfg.profile_vars) if cfg else None)
+        update_choice("profile_vars", _choices(catn), sel("profile_vars"), multiple=True)
         both_cols.set(both)
-        cov = both + (derived_names(cfg) if cfg else [])
-        ui.update_selectize("covariates", choices=_choices(cov), selected=list(cfg.covariates) if cfg else None)
-        ui.update_selectize("zvar", choices=_choices(cov), selected=list(cfg.zvar) if cfg else None)
+        means_cfg = cfg if cfg else RunConfig(area_means=[v for v in means if v in cn],
+                                               area_means_level=int(input.area_means_level() or 0),
+                                               area_means_levels=[int(v) for v in (input.area_means_levels() or [])])
+        cov = both + derived_names(means_cfg)
+        update_choice("covariates", _choices(cov), sel("covariates"), multiple=True)
+        update_choice("zvar", _choices(cov), sel("zvar"), multiple=True)
         for k in ("yhat", "yhat2"):
-            ui.update_selectize(k, choices={"_one": "_one (the prediction itself)"} | _choices(cov),
-                                selected=list(getattr(cfg, k)) if cfg else None)
+            update_choice(k, {"_one": "_one (the prediction itself)"} | _choices(cov), sel(k), multiple=True)
+        if missing:
+            ui.notification_show("Some selected columns are no longer available: " + ", ".join(missing),
+                                 type="warning", duration=12)
         if cfg:
             ui.update_select("transform", selected=cfg.transform)
             ui.update_checkbox("welfare_log", value=cfg.welfare_log)
@@ -1534,6 +1621,57 @@ def server(input, output, session):
 
     # ---------------- step 2: area means, comparison ----------------
     @reactive.effect
+    @reactive.event(input.match_covariates)
+    def _match_covariates():
+        names = list(dict.fromkeys(x for x in re.split(r"[\s,;]+", input.covariates_text().strip()) if x))
+        if not names:
+            covariate_match.set(("warn", "Paste at least one variable name to verify."))
+            return
+        if not cols()["survey"] or not cols()["census"]:
+            covariate_match.set(("warn", "Read both files in step 1 before verifying the list."))
+            return
+        available = set(both_cols()) | set(derived_names(work_cfg()))
+        matched = [name for name in names if name in available]
+        unmatched = [name for name in names if name not in available]
+        current = list(input.covariates() or [])
+        ui.update_selectize("covariates", selected=current + [name for name in matched if name not in current])
+        msg = f"Matched {len(matched)} of {len(names)}: {', '.join(matched) or 'none'}."
+        if unmatched:
+            msg += (" Not available in both files as numeric variables, or as area means: "
+                    + ", ".join(unmatched) + ". Check spelling and case.")
+        covariate_match.set(("warn" if unmatched else "ok", msg))
+
+    @render.ui
+    def match_covariates_result():
+        result = covariate_match()
+        return note(*result) if result else None
+
+    @reactive.effect
+    @reactive.event(input.covariates_text, ignore_init=True)
+    def _clear_covariate_match():
+        covariate_match.set(None)
+
+    @reactive.effect
+    @reactive.event(input.clear_covariates)
+    def _clear_covariates():
+        ui.update_selectize("covariates", selected=[])
+        covariate_match.set(None)
+        ui.notification_show("Covariates cleared for the current model.", type="message")
+
+    @reactive.effect
+    @reactive.event(input.clear_area_means)
+    def _clear_area_means():
+        ui.update_selectize("area_means", selected=[])
+        ui.notification_show("Area-mean variables cleared for the current model.", type="message")
+
+    @reactive.effect
+    @reactive.event(input.clear_alpha)
+    def _clear_alpha():
+        for key in ("zvar", "yhat", "yhat2"):
+            ui.update_selectize(key, selected=[])
+        ui.notification_show("Alpha-model variables cleared for the current model.", type="message")
+
+    @reactive.effect
     @reactive.event(input.area_means, input.area_means_level, ignore_none=False, ignore_init=True)
     def _means_choices():
         """Offer the area-mean variables as covariates (and keep current selections that still exist)."""
@@ -1550,10 +1688,25 @@ def server(input, output, session):
     def prepared(cfg):
         return prepare(cfg, read_table(cfg.survey_path), read_table(cfg.census_path))
 
+    def with_survey(fn, cfg, *args):
+        svy, _ = prepared(cfg)
+        return fn(cfg, svy, *args)
+
+    def run_checks(cfg, **kwargs):
+        from . import checks
+        svy, cen = prepared(cfg)
+        return checks.run_all(cfg, svy, cen, **kwargs)
+
+    def compare_data(cfg, candidates, level):
+        from . import compare
+        svy, cen = prepared(cfg)
+        nat = compare.compare(cfg, svy, cen, candidates)
+        dom = compare.compare(cfg, svy, cen, candidates, domain_level=level) if level is not None else None
+        return nat, dom
+
     @reactive.effect
     @reactive.event(input.cmp_btn)
-    def _compare():
-        from . import compare
+    async def _compare():
         cfg = work_cfg()
         if not (cfg.survey_path and cfg.census_path and cfg.area):
             ui.notification_show("Read the files and choose the area code first.", type="warning")
@@ -1563,13 +1716,12 @@ def server(input, output, session):
         cand = [c for c in cfg.covariates if c in both] + [c for c in both if c not in cfg.covariates]
         cand = [c for c in cand if c not in (cfg.uniqid, cfg.survey_weight, cfg.welfare, cfg.census_weight,
                                              cfg.survey_cluster)]
+        lvl = int(input.cmp_level()) if input.cmp_level() else None
         try:
             with ui.Progress() as p:
-                p.set(message="Comparing survey and census …")
-                svy, cen = prepared(cfg)
-                nat = compare.compare(cfg, svy, cen, cand)
-                lvl = int(input.cmp_level()) if input.cmp_level() else None
-                dom = compare.compare(cfg, svy, cen, cand, domain_level=lvl) if lvl is not None else None
+                p.set(message="Comparing survey and census …",
+                      detail="Reading the files and comparing variables. Please wait; large files may take longer.")
+                nat, dom = await asyncio.to_thread(compare_data, cfg, cand, lvl)
             cmp_res.set({"cfg": cfg, "nat": nat, "dom": dom, "level": lvl,
                          "scope": "all numeric variables in both files, the covariates first"})
         except Exception as e:  # noqa: BLE001
@@ -1695,29 +1847,33 @@ def server(input, output, session):
     # ---------------- step 3: model check ----------------
     @reactive.effect
     @reactive.event(input.fit_btn)
-    def _fit():
+    async def _fit():
         from . import fitmodel
         cfg = work_cfg()
+        fit_res.set(None)
         if not (cfg.welfare and cfg.area and cfg.covariates):
             ui.notification_show("Choose welfare, the area code and covariates in step 2 first.", type="warning")
             return
         try:
             with ui.Progress() as p:
-                p.set(message="Fitting the welfare model …")
-                svy, _ = prepared(cfg)
-                fit_res.set({"cfg": cfg, **fitmodel.fit(cfg, svy)})
+                p.set(message="Fitting the welfare model …",
+                      detail="Reading the data and fitting the model. Please wait.")
+                result = await asyncio.to_thread(with_survey, fitmodel.fit, cfg)
+                fit_res.set({"cfg": cfg, **result})
         except Exception as e:  # noqa: BLE001
-            fit_res.set({"error": str(e)})
+            fit_res.set({"cfg": cfg, "error": str(e)})
 
     @render.ui
     def fit_view():
         r = fit_res()
         if r is None:
             return None
+        if cfg_hash(r["cfg"]) != cfg_hash(work_cfg()):
+            return note("warn", "Settings changed since this fit: press 'Fit model' to update the "
+                               "coefficient table and full model output.")
         if "error" in r:
             return note("err", f"The model could not be fitted: {r['error']}")
-        stale = cfg_hash(r["cfg"]) != cfg_hash(work_cfg())
-        kp = [("R²", f"{r['r2']:.3f}"), ("Adjusted R²", f"{r['r2_adj']:.3f}"),
+        kp = [("OLS R²", f"{r['r2']:.3f}"), ("Adjusted OLS R²", f"{r['r2_adj']:.3f}"),
               ("Area effect share", f"{100 * r['area_share']:.1f}%"),
               ("Households", f"{r['n']:,}"), ("Survey areas", f"{r['n_areas']:,}"),
               ("Covariates: household + area", f"{r['k_household']} + {r['k_area']}")]
@@ -1725,16 +1881,18 @@ def server(input, output, session):
                          for k, v in kp], class_="wb-kpis")
         c = r["coef"]
         rows = "".join(
-            f'<tr><td>{html.escape(v)}</td><td>{b:.4f}</td><td>{s:.4f}</td>'
-            f'<td{" style=color:#b3261e" if p > 0.15 else ""}>{p:.3f}</td>'
-            f'<td{" style=color:#b3261e" if vif > 5 else ""}>{"" if not np.isfinite(vif) else f"{vif:.1f}"}</td></tr>'
+            f'<tr><td>{html.escape(v)}</td><td>{b:.10g}</td><td>{s:.10g}</td>'
+            f'<td{" style=color:#b3261e" if p > 0.15 else ""}>{p:.10g}</td>'
+            f'<td{" style=color:#b3261e" if vif > 5 else ""}>{"" if not np.isfinite(vif) else f"{vif:.10g}"}</td></tr>'
             for v, b, s, p, vif in zip(c["variable"], c["coef"], c["se"], c["p"], c["vif"]))
         table = (f'<table class="table table-sm wb-sum"><tr><th>Variable</th><th>Coefficient (GLS)</th><th>SE</th>'
                  f"<th>p-value</th><th>VIF</th></tr>{rows}</table>")
-        msgs = [note("warn", ui.tags.b("Settings changed since this fit: fit again."))] if stale else []
-        msgs.append(note("warn", ui.tags.ul(*[ui.tags.li(w) for w in r["warnings"]])) if r["warnings"]
-                    else note("ok", "No warning from the rules of thumb (R², number of covariates, VIF, p-values)."))
-        return ui.div(*msgs, cards,
+        msg = (note("warn", ui.tags.ul(*[ui.tags.li(w) for w in r["warnings"]])) if r["warnings"]
+               else note("ok", "No warning from the rules of thumb (R², number of covariates, VIF, p-values)."))
+        return ui.div(msg, cards,
+                      ui.p("With the same data and settings, coefficients, standard errors, p-values and VIFs "
+                           "match the full workbook's Model sheet. The R² values above are from OLS.",
+                           class_="text-muted", style="font-size:.8rem"),
                       ui.p("Area effect share: σ²(area) / (σ²(area) + σ²(household)). Area means of census "
                            "variables can reduce it, which lowers the MSE.", class_="text-muted",
                            style="font-size:.8rem"),
@@ -1760,7 +1918,7 @@ def server(input, output, session):
 
     @reactive.effect
     @reactive.event(input.stab_btn)
-    def _stab():
+    async def _stab():
         from . import stability
         cfg = work_cfg()
         if not (cfg.welfare and cfg.area and cfg.covariates):
@@ -1768,9 +1926,10 @@ def server(input, output, session):
             return
         try:
             with ui.Progress() as p:
-                p.set(message="Refitting the model 10 times …")
-                svy, _ = prepared(cfg)
-                stab_res.set({"cfg": cfg, **stability.check(cfg, svy)})
+                p.set(message="Checking model stability …",
+                      detail="Refitting on groups of survey areas. Please wait; this can take several minutes.")
+                result = await asyncio.to_thread(with_survey, stability.check, cfg)
+                stab_res.set({"cfg": cfg, **result})
         except Exception as e:  # noqa: BLE001
             stab_res.set({"error": str(e)})
 
@@ -1829,18 +1988,19 @@ def server(input, output, session):
 
     @reactive.effect
     @reactive.event(input.select_btn)
-    def _select():
+    async def _select():
         from . import fitmodel
         cfg = work_cfg()
         if not (cfg.welfare and cfg.area and len(cfg.covariates) >= 2):
             ui.notification_show("Choose welfare, the area code and at least two candidate covariates in step 2.",
                                  type="warning")
             return
+        method = input.sel_method()
         try:
             with ui.Progress() as p:
-                p.set(message="Selecting covariates …")
-                svy, _ = prepared(cfg)
-                a = fitmodel.select(cfg, svy, input.sel_method())
+                p.set(message="Selecting covariates …",
+                      detail="Screening and fitting candidate variables. Please wait.")
+                a = await asyncio.to_thread(with_survey, fitmodel.select, cfg, method)
         except Exception as e:  # noqa: BLE001
             ui.notification_show(f"Selection failed: {e}", type="error", duration=10)
             return
@@ -1906,11 +2066,12 @@ def server(input, output, session):
 
     @reactive.effect
     @reactive.event(input.check_btn)
-    def _check():
+    async def _check():
         cfg, problems, _ = state()
         with ui.Progress() as p:
-            p.set(message="Checking the data …")
-            found = check(cfg)
+            p.set(message="Checking data readiness …",
+                  detail="Checking files, variables and settings. Please wait; large files may take longer.")
+            found = await asyncio.to_thread(check, cfg)
         issues.set((found, problems))
         checked.set(cfg_hash(cfg) if not (has_errors(found) or problems) else None)
 
@@ -2115,6 +2276,28 @@ def server(input, output, session):
         rd = current_run()
         return rd, results.load(rd)
 
+    def bind_model_result(kind):
+        @output(id=f"result_{kind}")
+        @render.ui
+        def _():
+            f = finished()
+            if not f:
+                return note("info", "Run a model to see its final fitted results here.")
+            path = Path(f[0]) / "model.txt"
+            try:
+                text = model_section(path.read_text(encoding="utf-8"), kind)
+            except OSError as e:
+                return note("err", f"Cannot read the run's model output: {e}")
+            if not text:
+                return note("info", f"No separate {kind.upper()} model was reported for this run. "
+                                   "See the full model output under Table and downloads.")
+            return ui.div(ui.p("Final fitted model from this run's model output.",
+                               class_="text-muted", style="font-size:.85rem"),
+                          ui.tags.pre(text, style="font-size:.8rem;overflow:auto"))
+
+    for model_kind in ("ols", "gls", "alpha"):
+        bind_model_result(model_kind)
+
     @reactive.effect
     def _res_choices():
         f = finished()
@@ -2147,17 +2330,16 @@ def server(input, output, session):
 
     @reactive.effect
     @reactive.event(input.lao_btn)
-    def _lao():
-        from . import checks
+    async def _lao():
         cfg = work_cfg()
         if not (cfg.welfare and cfg.area and cfg.covariates):
             ui.notification_show("Choose welfare, the area code and covariates first.", type="warning")
             return
         with ui.Progress() as p:
-            p.set(message="Fitting and checking (about 10 refits for the out-of-sample check) …")
+            p.set(message="Checking model assumptions …",
+                  detail="Fitting the model and running out-of-sample checks. Please wait; this can take time.")
             try:
-                svy, cen = prepared(cfg)
-                r = checks.run_all(cfg, svy, cen)
+                r = await asyncio.to_thread(run_checks, cfg)
             except Exception as e:  # noqa: BLE001
                 ui.notification_show(f"Checks failed: {e}", type="error", duration=10)
                 return
@@ -2199,8 +2381,7 @@ def server(input, output, session):
 
     @reactive.effect
     @reactive.event(input.sweep_btn)
-    def _sweep():
-        from . import checks, fitmodel
+    async def _sweep():
         cfg = work_cfg()
         if not (cfg.welfare and cfg.area and cfg.covariates):
             ui.notification_show("Choose welfare, the area code and covariates first.", type="warning")
@@ -2208,13 +2389,12 @@ def server(input, output, session):
         rows = []
         opts = [k for k in METHODS[cfg.method].transforms if not (k == "log" and cfg.welfare_log)]
         with ui.Progress(min=0, max=len(opts)) as p:
-            svy, cen = None, None
             for i, k in enumerate(opts):
-                p.set(i, message=f"Transformation: {TRANSFORMS.get(k, k)} …")
+                p.set(i, message=f"Transformation {i + 1} of {len(opts)}: {TRANSFORMS.get(k, k)} …",
+                      detail="Fitting and checking the model. Please wait.")
                 c = RunConfig.from_dict({**cfg.to_dict(), "transform": k})
                 try:
-                    svy, cen = prepared(c)
-                    r = checks.run_all(c, svy, cen, reps=30)
+                    r = await asyncio.to_thread(run_checks, c, reps=30)
                 except Exception as e:  # noqa: BLE001
                     rows.append({"transformation": TRANSFORMS.get(k, k), "note": str(e)[:120]})
                     continue
@@ -2526,26 +2706,32 @@ def server(input, output, session):
 
 
     @render.download(filename=lambda: f"{Path(finished()[0]).name}.zip" if finished() else "results.zip")
-    def dl_all():
+    async def dl_all():
         import tempfile
         from . import package
         f = finished()
         req(f)
-        with ui.Progress() as p:
-            p.set(message="Collecting all results …")
-            package.ensure(f[0])
-            tmp = Path(tempfile.mkdtemp()) / "results.zip"
-            package.zip_run(f[0], tmp)
-        return str(tmp)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "results.zip"
+            with ui.Progress() as p:
+                p.set(message="Collecting all results …", detail="Preparing the workbook and ZIP. Please wait.")
+                await asyncio.to_thread(package.ensure, f[0])
+                await asyncio.to_thread(package.zip_run, f[0], path)
+            with path.open("rb") as stream:
+                while chunk := stream.read(1024 * 1024):
+                    yield chunk
 
     @render.download(filename="results_full.xlsx")
-    def dl_full():
+    async def dl_full():
         from . import package
         f = finished()
         req(f)
         with ui.Progress() as p:
-            p.set(message="Preparing the workbook …")
-            return str(package.ensure(f[0]))
+            p.set(message="Preparing the workbook …", detail="Please wait while the results are collected.")
+            path = await asyncio.to_thread(package.ensure, f[0])
+        with Path(path).open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                yield chunk
 
 
     # ---------------- compare runs ----------------

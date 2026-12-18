@@ -17,7 +17,7 @@ from typing import Dict, List, Tuple
 import numpy as np
 import pandas as pd
 
-from .methods import LNY, PW, WBM, alpha_vars, census_pw, model_var, use_benchmark
+from .methods import LNY, METHODS, PW, WBM, alpha_vars, census_pw, model_var, use_benchmark
 
 
 def mean_name(var: str, level: int) -> str:
@@ -85,6 +85,29 @@ def survey_vars(cfg) -> List[str]:
     if cfg.survey_weight:
         v.append(cfg.survey_weight)
     return list(dict.fromkeys(x for x in v if x))
+
+
+def require_model_sample(cfg, svy: pd.DataFrame):
+    """Report when the package's area-size and complete-case rules leave no model sample."""
+    variables = [model_var(cfg), cfg.area] + list(cfg.covariates)
+    if METHODS[cfg.method].zvar:
+        variables += alpha_vars(cfg)
+    if cfg.survey_weight:
+        variables.append(cfg.survey_weight)
+    variables = list(dict.fromkeys(v for v in variables if v))
+    missing_columns = [v for v in variables if v not in svy.columns]
+    if missing_columns:
+        raise ValueError("Survey model variables not found: " + ", ".join(missing_columns))
+    counts = svy.groupby(cfg.area, dropna=False)[cfg.area].transform("size")
+    eligible = svy.loc[counts >= 3]
+    if eligible.empty:
+        raise ValueError("No survey rows remain: each survey area has fewer than 3 records. "
+                         "Check that the area code identifies areas, not individual households.")
+    if not eligible[variables].notna().all(axis=1).any():
+        missing = eligible[variables].isna().sum()
+        names = ", ".join(f"{name} ({int(n):,} missing)" for name, n in missing.items() if n)
+        raise ValueError("No complete survey rows remain in areas with at least 3 records. "
+                         f"Check missing model variables: {names}.")
 
 
 def census_vars(cfg) -> List[str]:
