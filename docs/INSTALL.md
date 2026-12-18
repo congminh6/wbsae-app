@@ -46,7 +46,7 @@ Properties, tick **Unblock**, OK, then unzip again.
 With Python 3.10 or newer, in a terminal or Anaconda Prompt opened in the unzipped folder:
 
 ```
-pip install vendor\wbsae-1.0.0-py3-none-any.whl .
+pip install .
 wbsae-app
 ```
 
@@ -57,7 +57,7 @@ Use a virtual or conda environment if you prefer (`python -m venv wbsae-env`). R
 
 ## Environment smoke test
 
-The launchers install the Python application and the bundled `wbsae` wheel, then run:
+The launchers install the Python application and the pinned `wbsae` from PyPI, then run:
 
 ```
 python scripts\smoke_test_environment.py --json

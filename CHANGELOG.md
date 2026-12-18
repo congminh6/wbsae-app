@@ -3,6 +3,44 @@
 Each release lists **Fixes that can change results** first: users who ran an earlier version
 should rerun the affected models.
 
+## 0.11.0 (2026-12-18)
+
+Renamed **Small Area Estimation Studio**. wbsae now comes from PyPI.
+
+**Fixes that can change results** (model checks only; estimates are unchanged)
+
+* **Fixed: the normality, x'b and twentile checks were skipped for separate models on few areas**, and the
+  generated `run.py` stopped there with an error. An out-of-sample refit could drop a covariate that was
+  collinear in its training areas, so its coefficients no longer lined up with the data. Each refit now
+  predicts with the covariates it kept.
+* Weighted quantiles in the checks break ties in welfare by weight, so the twentile lines no longer depend
+  on row order.
+
+Changes
+
+* **wbsae 1.0.0 from PyPI** instead of the wheel in `vendor/` (the same estimation code). `pip install .`
+  in the app folder now installs everything; `launch/requirements.txt` pins `wbsae==1.0.0`.
+* **Name and menus:** Small Area Estimation Studio in the header, reports, scripts and launcher windows.
+  The top bar has two menus, **Guides** and **Notes**; Notes shows a short list of recent changes.
+* **Check software** on the start page: Python packages and wbsae, plus R, the R `wbsae` package and
+  Stata when present. The launchers run the same smoke test after setup.
+* **Code for every section:** each step shows its Python, R and Stata code (comparison, covariate
+  selection, model checks), in collapsible panels; the full scripts are still with each run.
+* **Covariate selection:** the sae auto model (VIF, backward p < 0.2, alpha model, GLS until p < 0.05),
+  backward and forward stepwise by p-value or AIC, and vselect-style best subsets ranked by AIC, AICc, BIC
+  or adjusted R² (at most 25 candidates). Each model group selects on its own settings.
+* **Report laid out like the Lao poverty map report:** summary, introduction, data, comparability,
+  method, validation, results, conclusions, limitations, appendices and references, in HTML and Word.
+* **Guided Albania example:** loads the example and points to each control and section button, stage by
+  stage. Choose any stage to start; it never runs the model for you.
+* **Next inside a step:** in Tabs layout the parts of a step have their own Next and Back buttons.
+* Clearer errors when no survey sample remains (areas with fewer than 3 records, or missing model
+  variables), in the model check, stability check and readiness check. A run that crashes reports the
+  last lines of its output.
+* Faster on large censuses: data preparation copies less, and the domain comparison groups rows once
+  instead of scanning the whole file for every domain.
+* Release: GPL-3.0 licence text added; developer scripts and design notes are left out of the user zip.
+
 ## 0.10.3 (2026-12-06)
 
 Separate models tested on the Albania example against the true simulated population.

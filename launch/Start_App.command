@@ -40,7 +40,7 @@ if ! "$UV" sync --frozen >> "$LOG" 2>&1; then
   fi
 fi
 
-# optional, for developers: use the wbsae source code instead of the bundled package
+# optional, for developers: use the wbsae source code instead of the pinned package
 # (folder with wbsae's pyproject.toml on the first line of wbsae_source.txt, or WBSAE_SOURCE)
 SRC="${WBSAE_SOURCE:-}"
 if [ -z "$SRC" ] && [ -f wbsae_source.txt ]; then
@@ -50,9 +50,9 @@ if [ -n "$SRC" ]; then
   if [ -f "$SRC/pyproject.toml" ]; then
     echo "      Using the wbsae source code in $SRC"
     "$UV" pip install --python "$UV_PROJECT_ENVIRONMENT" --no-deps -e "$SRC" >> "$LOG" 2>&1 \
-      || echo "      WARNING: could not install the wbsae source code; using the bundled wbsae. See startup_setup.log."
+      || echo "      WARNING: could not install the wbsae source code; using the pinned wbsae. See startup_setup.log."
   else
-    echo "      WARNING: no wbsae source code at $SRC (wbsae_source.txt); using the bundled wbsae."
+    echo "      WARNING: no wbsae source code at $SRC (wbsae_source.txt); using the pinned wbsae."
   fi
 fi
 [ -n "${WBSAE_SETUP_ONLY:-}" ] || {

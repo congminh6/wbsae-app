@@ -1960,7 +1960,7 @@ wheels = [
 [[package]]
 name = "wbsae"
 version = "1.0.0"
-source = { path = "vendor/wbsae-1.0.0-py3-none-any.whl" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
@@ -1971,29 +1971,14 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
+sdist = { url = "https://files.pythonhosted.org/packages/de/ae/7008cabcd282772f89d66ea897bb84b589e2dd6466bd8c6e139354b45c9c/wbsae-1.0.0.tar.gz", hash = "sha256:1a13d0dda1d51727829377dfbcfe28764b410d55a16de1f84977edb5e531d36d", size = 85801, upload-time = "2026-12-11T21:41:19.729Z" }
 wheels = [
-    { filename = "wbsae-1.0.0-py3-none-any.whl", hash = "sha256:eb2304aad197b2b0eef8f9c0715cc44dc5ebdc07dc44b3f573378dc9035abf84" },
+    { url = "https://files.pythonhosted.org/packages/45/71/2f366db172b880f08c9a709056a22542325bb14b5f43ad2133ee998d6b4f/wbsae-1.0.0-py3-none-any.whl", hash = "sha256:48c3d17d9dc79b3cf94606efd3c174258c5ea8a33c0e3df8d34362361e62bf06", size = 80674, upload-time = "2026-12-11T21:41:18.012Z" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "furo", marker = "extra == 'docs'" },
-    { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=2" },
-    { name = "numpy", specifier = ">=1.22" },
-    { name = "numpydoc", marker = "extra == 'docs'", specifier = ">=1.6" },
-    { name = "pandas", specifier = ">=1.5" },
-    { name = "pyarrow", marker = "extra == 'parquet'" },
-    { name = "pytest", marker = "extra == 'test'", specifier = ">=7" },
-    { name = "scipy", specifier = ">=1.8" },
-    { name = "sphinx", marker = "extra == 'docs'", specifier = ">=7" },
-    { name = "sphinx-copybutton", marker = "extra == 'docs'" },
-    { name = "statsmodels", marker = "extra == 'test'", specifier = ">=0.13" },
-]
-provides-extras = ["test", "parquet", "docs"]
 
 [[package]]
 name = "wbsae-app"
-version = "0.10.3"
+version = "0.11.0"
 source = { editable = "." }
 dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -2031,7 +2016,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6" },
     { name = "shiny", specifier = ">=1.2" },
     { name = "statsmodels", specifier = ">=0.13" },
-    { name = "wbsae", path = "vendor/wbsae-1.0.0-py3-none-any.whl" },
+    { name = "wbsae", specifier = "==1.0.0" },
 ]
 provides-extras = ["parquet"]
 

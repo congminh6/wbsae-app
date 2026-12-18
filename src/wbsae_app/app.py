@@ -256,9 +256,9 @@ def front_page():
                       ui.output_ui("environment_status"),
                       ui.tags.details(ui.tags.summary("One-time package setup"),
                           ui.p("Python 3.10 or newer, from the extracted Studio folder (Windows):"),
-                          ui.tags.pre(r"python -m pip install vendor\wbsae-1.0.0-py3-none-any.whl ."),
+                          ui.tags.pre(r"python -m pip install ."),
                           ui.p("macOS or Linux:"),
-                          ui.tags.pre("python3 -m pip install vendor/wbsae-1.0.0-py3-none-any.whl ."),
+                          ui.tags.pre("python3 -m pip install ."),
                           ui.p("R: install the wbsae source archive supplied by the maintainer, replacing the path:"),
                           ui.tags.pre('install.packages("path/to/wbsae.tar.gz", repos = NULL, type = "source")\n'
                                       "library(wbsae)"),
@@ -1084,19 +1084,21 @@ def server(input, output, session):
     @reactive.effect
     @reactive.event(input.help_changes)
     def _changes():
-        github = "https://github.com/congminh6/wbsae-app/blob/main/CHANGELOG.md"
         ui.modal_show(ui.modal(
-            ui.p(ui.tags.b("Version 0.10.3"),
+            ui.p(ui.tags.b(f"Version {__version__}"),
                  ui.tags.br(),
-                 ui.tags.small("Released 2026-12-06")),
+                 ui.tags.small("Released 2026-12-18")),
             ui.tags.ul(
-                ui.tags.li("Separate models can be fitted and recombined by model group."),
-                ui.tags.li("Lao-style model checks and the HTML/Word report are included."),
-                ui.tags.li("Area codes, levels and run scripts are kept consistent across the app."),
+                ui.tags.li("Small Area Estimation Studio: new name, Guides and Notes menus, software check."),
+                ui.tags.li("Python, R and Stata code for each section, and a Lao-style final report."),
+                ui.tags.li("Covariate selection: sae auto model, stepwise and vselect."),
+                ui.tags.li("A guided Albania example that points to each control."),
+                ui.tags.li("wbsae now installs from PyPI; faster data preparation and comparison."),
             ),
-            ui.p(ui.tags.a("View full changelog on GitHub", href=github, target="_blank",
-                           rel="noopener"),
-                 class_="text-muted"),
+            ui.p(ui.tags.a("View full changelog on GitHub",
+                           href="https://github.com/congminh6/wbsae-app/blob/main/CHANGELOG.md",
+                           target="_blank", rel="noopener"),
+                 " or open CHANGELOG.md in the app folder.", class_="text-muted"),
             title="Recent changes",
             easy_close=True,
         ))

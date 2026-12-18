@@ -20,12 +20,12 @@ approved Python, installs only Python packages for your account, and downloads n
 **Python users.** With Python 3.10 or newer (Anaconda is fine), from the unzipped folder:
 
 ```
-pip install vendor\wbsae-1.0.0-py3-none-any.whl .
+pip install .
 wbsae-app
 ```
 
-Once wbsae and the app are on PyPI this becomes `pip install wbsae-app`, or with uv simply
-`uvx wbsae-app`. Results are saved in `wbsae-app\app_runs` in your home folder.
+This installs the app and the pinned wbsae from PyPI. Once the app is on PyPI this becomes
+`pip install wbsae-app`, or with uv simply `uvx wbsae-app`. Results are saved in `wbsae-app\app_runs` in your home folder.
 
 Use **Check software** on the start page after setup. It reports Python packages, whether R and
 the R `wbsae` package are available, and whether Stata is available. R and Stata are optional;
@@ -111,22 +111,23 @@ differs between places.
 ## For developers
 
 ```bat
-uv sync                 :: environment from uv.lock (wbsae from the wheel in vendor\)
+uv sync                 :: environment from uv.lock (wbsae from PyPI)
 uv run wbsae-app        :: start the app
 uv run pytest           :: tests
 ```
 
-**Where wbsae comes from.** Every user gets the version pinned in `uv.lock`; today that is the
-wheel bundled in `vendor/`. `scripts/set_wbsae_source.py` changes it for everyone:
+**Where wbsae comes from.** Every user gets the version pinned in `uv.lock`; today that is
+wbsae from PyPI. `scripts/set_wbsae_source.py` changes it for everyone:
 
 | Command | wbsae from | Users need |
 |---|---|---|
-| `... set_wbsae_source.py wheel [..\sae_new\Python]` | wheel built from the source, in `vendor/` (now) | nothing |
+| `... set_wbsae_source.py wheel [..\sae_new\Python]` | wheel built from the source, in `vendor/` | nothing |
 | `... set_wbsae_source.py url https://github.com/ORG/REPO/releases/download/v1.0.0/wbsae-1.0.0-py3-none-any.whl` | a GitHub release file | internet |
 | `... set_wbsae_source.py git https://github.com/ORG/REPO --tag v1.0.0` | a tagged commit | internet and git |
-| `... set_wbsae_source.py pypi` | PyPI, once published | internet |
+| `... set_wbsae_source.py pypi` | PyPI (now) | internet |
 
-(`...` = `uv run python scripts`.) Commit `pyproject.toml`, `uv.lock` and `vendor/` together.
+(`...` = `uv run python scripts`.) Commit `pyproject.toml` and `uv.lock` together (and `vendor/`
+in wheel mode). Keep `wbsae==` in `launch/requirements.txt` the same as in `pyproject.toml`.
 
 **Working on wbsae itself.** To run the app on your own copy of the package code, put its folder
 (the one with wbsae's `pyproject.toml`, e.g. `D:\Minh\sae_new\Python`) on the first line of

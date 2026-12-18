@@ -122,7 +122,7 @@ def test_release_keeps_app_files():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     pats = [p.strip() for p in (root / ".gitignore").read_text().splitlines() if p.strip() and not p.startswith("#")]
-    need = [f for d in ("src", "vendor", "launch", "example_data", "example_data_albania")
+    need = [f for d in ("src", "launch", "example_data", "example_data_albania")
             for f in (root / d).rglob("*") if f.is_file() and "__pycache__" not in f.parts
             and not f.name.endswith((".pyc", ".egg-info")) and ".egg-info" not in str(f)]
     assert any(f.name == "albania.zip" for f in need)

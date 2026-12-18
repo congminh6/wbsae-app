@@ -37,10 +37,7 @@ set "PATH=%PYDIR%;%PYDIR%Library\mingw-w64\bin;%PYDIR%Library\usr\bin;%PYDIR%Lib
 
 REM ---- 2. packages, for this user only (quick when already installed) ----
 echo [2/3] Checking packages (first start: a few minutes) ...
-set "WHL="
-for %%W in ("vendor\wbsae-*.whl") do set "WHL=%%~fW"
-if not defined WHL (echo ERROR: vendor\wbsae-*.whl is missing; download the whole app again. & pause & exit /b 1)
-set PIPARGS=install --user --disable-pip-version-check --no-warn-script-location "%WHL%" -r launch\requirements.txt
+set PIPARGS=install --user --disable-pip-version-check --no-warn-script-location -r launch\requirements.txt
 "%PY%" -m pip %PIPARGS% >> "%LOG%" 2>&1
 if errorlevel 1 (
   echo       Trying again with the Windows certificate store ...
@@ -96,7 +93,7 @@ echo Last lines of startup_setup.log:
 powershell -NoProfile -Command "Get-Content -Tail 12 -LiteralPath '%LOG%'" 2>nul || more +0 "%LOG%"
 pause & exit /b 1
 
-REM ---- optional, for developers: use the wbsae source code instead of the bundled package ----
+REM ---- optional, for developers: use the wbsae source code instead of the pinned package ----
 REM  Put the folder that holds wbsae's pyproject.toml on the first line of wbsae_source.txt
 REM  (e.g. D:\Minh\sae_new\Python), or set the environment variable WBSAE_SOURCE.
 :use_source
@@ -108,5 +105,5 @@ echo       Using the wbsae source code in "%WBSAE_SOURCE%"
 set "PYTHONPATH=%WBSAE_SOURCE%;%PYTHONPATH%"
 exit /b
 :source_missing
-echo       WARNING: no wbsae source code at "%WBSAE_SOURCE%" - see wbsae_source.txt; using the bundled wbsae.
+echo       WARNING: no wbsae source code at "%WBSAE_SOURCE%" - see wbsae_source.txt; using the pinned wbsae.
 exit /b

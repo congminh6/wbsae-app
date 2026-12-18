@@ -990,7 +990,7 @@ def test_wbsae_origin_and_source_script():
     app = Path(__file__).resolve().parents[1]
     out = subprocess.run([sys.executable, str(app / "scripts" / "set_wbsae_source.py"), "show"],
                          capture_output=True, text=True, check=True).stdout
-    assert out.startswith("wbsae = {") and "../" not in out    # never a path outside the app folder
+    assert out.startswith(("wbsae = {", "wbsae from PyPI")) and "../" not in out    # never a path outside the app folder
 
 
 def test_bundled_albania_example(tmp_path):
@@ -1117,4 +1117,4 @@ def test_requirements_txt_matches_pyproject():
     deps = re.findall(r'^\s*"([^"]+)"', block.group(1), re.M)
     req = [ln.strip() for ln in (app / "launch" / "requirements.txt").read_text().splitlines()
            if ln.strip() and not ln.startswith("#")]
-    assert sorted(d for d in deps if not d.startswith("wbsae")) == sorted(req)
+    assert sorted(deps) == sorted(req)

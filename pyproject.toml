@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wbsae-app"
-version = "0.10.3"
+version = "0.11.0"
 description = "Guided interface for unit-level small area estimation of poverty with wbsae"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -37,11 +37,10 @@ where = ["src"]
 [tool.setuptools.package-data]
 wbsae_app = ["examples/*.zip", "*.R", "*.do"]
 
-# Where every user gets wbsae: now the wheel bundled in vendor/, so the folder works anywhere.
+# Where every user gets wbsae: PyPI (the version pinned above and in uv.lock).
 # Switch with: uv run python scripts/set_wbsae_source.py wheel | url | git | pypi
 # To use your own source code on your computer instead, see wbsae_source.example.txt.
 [tool.uv.sources]
-wbsae = { path = "vendor/wbsae-1.0.0-py3-none-any.whl" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

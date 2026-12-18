@@ -101,7 +101,7 @@ echo Last lines of startup_setup.log:
 powershell -NoProfile -Command "Get-Content -Tail 12 -LiteralPath '%LOG%'"
 pause & exit /b 1
 
-REM ---- optional, for developers: use the wbsae source code instead of the bundled package ----
+REM ---- optional, for developers: use the wbsae source code instead of the pinned package ----
 REM  Put the folder that holds wbsae's pyproject.toml on the first line of wbsae_source.txt
 REM  (e.g. D:\Minh\sae_new\Python), or set the environment variable WBSAE_SOURCE.
 :use_source
@@ -111,8 +111,8 @@ set "WBSAE_SOURCE=%WBSAE_SOURCE:"=%"
 if not exist "%WBSAE_SOURCE%\pyproject.toml" goto :source_missing
 echo       Using the wbsae source code in "%WBSAE_SOURCE%"
 "%UV%" pip install --python "%UV_PROJECT_ENVIRONMENT%" --no-deps -e "%WBSAE_SOURCE%" >> "%LOG%" 2>&1
-if errorlevel 1 echo       WARNING: could not install the wbsae source code; using the bundled wbsae. See startup_setup.log.
+if errorlevel 1 echo       WARNING: could not install the wbsae source code; using the pinned wbsae. See startup_setup.log.
 exit /b
 :source_missing
-echo       WARNING: no wbsae source code at "%WBSAE_SOURCE%" - see wbsae_source.txt; using the bundled wbsae.
+echo       WARNING: no wbsae source code at "%WBSAE_SOURCE%" - see wbsae_source.txt; using the pinned wbsae.
 exit /b
