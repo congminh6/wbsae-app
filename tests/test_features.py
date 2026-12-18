@@ -127,6 +127,20 @@ def test_weighted_area_means(demo, tmp_path):
     assert np.allclose(c2.groupby("HID")["elec_m0"].first(), exp)
 
 
+def test_prepare_group_keeps_original_frames_unchanged(demo):
+    svy, cen = frames(demo)
+    original_svy, original_cen = svy.copy(), cen.copy()
+    unit = int(cen["HID"].iloc[0] // 100)
+    cfg = RunConfig.from_dict({**demo.to_dict(), "subset": {"level": 2, "units": [unit]},
+                               "area_means": ["elec"]})
+    prepared_svy, prepared_cen = prepare(cfg, svy, cen)
+    pd.testing.assert_frame_equal(svy, original_svy)
+    pd.testing.assert_frame_equal(cen, original_cen)
+    assert (prepared_cen["HID"] // 100 == unit).all()
+    assert len(prepared_cen) < len(cen)
+    assert "elec_m0" in prepared_svy and "elec_m0" in prepared_cen
+
+
 # ---- comparison ----
 def test_comparison_flags_mismatched_variable(demo):
     svy, cen = frames(demo)
@@ -136,6 +150,43 @@ def test_comparison_flags_mismatched_variable(demo):
     assert t.loc["educ", "kind"] == "continuous" and t.loc["elec", "kind"] == "binary"
     cfg = RunConfig.from_dict({**demo.to_dict(), "covariates": demo.covariates + ["water"]})
     assert any("'water'" in i.message for i in check(cfg) if i.level == WARNING)
+
+
+def test_domain_comparison_matches_individual_domain_calculations():
+    cfg = RunConfig(area="area", survey_weight="w", census_weight="w")
+    svy = pd.DataFrame({"area": [11, 12, 21, 22, np.nan, np.inf], "x": [1, 2, 1, 3, 5, 6],
+                        "w": [1, 2, 1, 2, 1, 1]})
+    cen = pd.DataFrame({"area": [22, 21, 11, 12, np.inf], "x": [3, 1, 2, 1, 6],
+                        "w": [2, 1, 1, 3, 1]})
+    actual = compare.compare(cfg, svy, cen, ["x"], domain_level=1)
+    xs, xc = svy["x"].to_numpy(float), cen["x"].to_numpy(float)
+    ws, wc = svy["w"].to_numpy(float), cen["w"].to_numpy(float)
+    ds, dc = np.floor(svy["area"].to_numpy() / 10), np.floor(cen["area"].to_numpy() / 10)
+    kind = compare.kind(pd.Series(np.concatenate([xs, xc])))
+    expected = []
+    for domain in (1, 2):
+        si, ci = ds == domain, dc == domain
+        expected.append({"variable": "x", "domain": domain, "n_survey": int(si.sum()),
+                         **compare.compare_one(xs[si], ws[si], xc[ci], wc[ci],
+                                               svy["area"].to_numpy()[si], kind, national=False)})
+    pd.testing.assert_frame_equal(actual, pd.DataFrame(expected))
+
+
+def test_best_subsets_maximizes_adjusted_r2_per_size(monkeypatch):
+    import wbsae
+
+    rng = np.random.default_rng(42)
+    n = 80
+    svy = pd.DataFrame({"area": np.repeat(np.arange(8), 10),
+                        "strong": rng.normal(size=n), "weak": rng.normal(size=n),
+                        "noise": rng.normal(size=n)})
+    svy["welfare"] = 3 * svy["strong"] + 0.4 * svy["weak"] + rng.normal(size=n)
+    cfg = RunConfig(area="area", welfare="welfare", covariates=["strong", "weak", "noise"],
+                    selection_metric="adj_r2")
+    monkeypatch.setattr(wbsae, "stepvif", lambda data, candidates, weights, threshold: candidates)
+    result = fitmodel.select(cfg, svy, "vselect_best")
+    assert result.scores[0]["variables"] == ["strong"]
+    assert result.xvarlist == ["strong", "weak"]
 
 
 def test_comparison_by_domain_and_range(demo):

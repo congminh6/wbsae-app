@@ -221,6 +221,27 @@ def main():
         n = pg.evaluate("document.querySelectorAll('.cmp-pick:checked').length")
         ok(f"{L}: tick within 15%", n >= 1, n)
         go(pg, "model")
+        pg.locator(".wb-layout [data-layout='tabs']").click()
+        time.sleep(0.5)
+        ok(f"{L}: model first sub-tab has Next label",
+           pg.locator("#next_model").inner_text() == "Next: Model check",
+           pg.locator("#next_model").inner_text())
+        pg.locator("#next_model").click()
+        time.sleep(0.5)
+        ok(f"{L}: model Next visits second sub-tab",
+           pg.locator("#next_model").inner_text() == "Next: Assumption checks",
+           pg.locator("#next_model").inner_text())
+        pg.locator("#next_model").click()
+        time.sleep(0.5)
+        ok(f"{L}: model last sub-tab Next goes to Indicators",
+           pg.locator("#next_model").inner_text() == "Next: Indicators & simulation",
+           pg.locator("#next_model").inner_text())
+        pg.locator("#back_model").click()
+        time.sleep(0.5)
+        ok(f"{L}: model Back visits previous sub-tab",
+           pg.locator("#back_model").inner_text() == "Back: Model check",
+           pg.locator("#back_model").inner_text())
+        pg.locator(".wb-layout [data-layout='long']").click()
         model_tools(pg, L)
         go(pg, "sim")
         pg.fill("#mcrep", "10")

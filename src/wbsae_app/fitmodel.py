@@ -13,6 +13,8 @@ model, then of the alpha model).
 from __future__ import annotations
 
 import math
+from itertools import combinations
+from types import SimpleNamespace
 from typing import List
 
 import numpy as np
@@ -122,10 +124,216 @@ def warnings(r: dict) -> List[str]:
 
 
 def select(cfg, svy: pd.DataFrame, method: str = "stepwise", pr: float = 5.0, vif: float = 5.0):
-    """`pr`: significance level in percent (as in Stata and wbsae)."""
-    # wbsae.model_auto on the current covariates as the candidate pool
+    """Select covariates with the Lao procedure, stepwise methods or vselect-style OLS subsets."""
     import wbsae
+    from statsmodels.regression.linear_model import WLS
+
     d = _data(cfg, svy)
-    return wbsae.model_auto(d, Y, list(cfg.covariates), cfg.area, weights=cfg.survey_weight,
-                            varest=_varest(cfg), pr=pr, stepvif_threshold=vif,
-                            method="vselect" if method == "aic" else method, verbose=False)
+    candidates = list(dict.fromkeys(cfg.covariates))
+    candidates = [v for v in candidates if v in d and v != Y]
+    if len(candidates) < 1:
+        raise RuntimeError("There are no candidate covariates")
+
+    needed = [Y, cfg.area] + candidates
+    if cfg.survey_weight:
+        needed.append(cfg.survey_weight)
+    complete = d[list(dict.fromkeys(needed))].dropna()
+    w = complete[cfg.survey_weight].astype(float).to_numpy() if cfg.survey_weight else None
+    log = []
+
+    post_vif = wbsae.stepvif(
+        complete, candidates, w if w is not None else np.ones(len(complete)), float(vif)
+    )
+    vif_dropped = [v for v in candidates if v not in post_vif]
+    if vif_dropped:
+        log.append("VIF > " + f"{vif:g}: dropped " + ", ".join(vif_dropped))
+
+    def fit_ols(names):
+        X = complete[list(names)].to_numpy(float)
+        X = np.column_stack([np.ones(len(X)), X])
+        yy = complete[Y].to_numpy(float)
+        model = WLS(yy, X, weights=w).fit() if w is not None else WLS(yy, X).fit()
+        return model
+
+    def names_from_fit(model, names):
+        p = model.pvalues
+        return {name: float(p[i + 1]) for i, name in enumerate(names)}
+
+    pr_rate = float(pr) / 100.0
+
+    if method == "sae_auto":
+        keep = list(post_vif)
+        while keep:
+            model = fit_ols(keep)
+            ps = names_from_fit(model, keep)
+            bad = [v for v in keep if ps[v] > 0.20]
+            if not bad:
+                break
+            remove = max(bad, key=lambda v: ps[v])
+            keep.remove(remove)
+            log.append(f"Backward p-value < 0.20: removed {remove} (p={ps[remove]:.4f})")
+        if not keep:
+            raise RuntimeError("No variables remain after backward p-value selection")
+        try:
+            a = wbsae.model_auto(
+                complete, Y, keep, cfg.area, weights=cfg.survey_weight,
+                varest=_varest(cfg), pr=pr_rate * 100, stepvif_threshold=float(vif),
+                method="stepwise", verbose=False,
+            )
+            zvar, yhat, yhat2 = list(a.zvarlist), list(a.yhatlist), list(a.yhat2list)
+        except Exception:
+            zvar, yhat, yhat2 = [], [], []
+
+        selected = list(keep)
+        while selected:
+            kw = {}
+            if zvar:
+                kw["zvar"] = zvar
+            if yhat:
+                kw["yhat"] = yhat
+            if yhat2:
+                kw["yhat2"] = yhat2
+            fitted = wbsae.fit_lmm(
+                complete, Y, selected, cfg.area, weights=cfg.survey_weight,
+                varest=_varest(cfg), **kw
+            )
+            tab = fitted.coef_table("gls").drop(index="_cons", errors="ignore")
+            bad = tab.loc[tab["p_value"] > pr_rate]
+            if bad.empty:
+                break
+            remove = bad["p_value"].idxmax()
+            selected.remove(remove)
+            log.append(f"Final GLS p < {pr:g}%: removed {remove}")
+        return SimpleNamespace(
+            xvarlist=selected, zvarlist=zvar, yhatlist=yhat, yhat2list=yhat2,
+            log=log, method="sae auto model", capped=False, scores=[],
+        )
+
+    if method in ("stepwise_backward", "stepwise_forward"):
+        if method == "stepwise_backward":
+            keep = list(post_vif)
+            while keep:
+                ps = names_from_fit(fit_ols(keep), keep)
+                bad = [v for v in keep if ps[v] > pr_rate]
+                if not bad:
+                    break
+                remove = max(bad, key=lambda v: ps[v])
+                keep.remove(remove)
+                log.append(f"Backward p-value {pr:g}%: removed {remove} (p={ps[remove]:.4f})")
+        else:
+            keep = []
+            remaining = list(post_vif)
+            while remaining:
+                choices = []
+                for v in remaining:
+                    ps = names_from_fit(fit_ols(keep + [v]), keep + [v])
+                    choices.append((ps[v], v))
+                p, add = min(choices)
+                if p >= pr_rate:
+                    break
+                keep.append(add)
+                remaining.remove(add)
+                log.append(f"Forward p-value {pr:g}%: added {add} (p={p:.4f})")
+        return SimpleNamespace(
+            xvarlist=keep, zvarlist=[], yhatlist=[], yhat2list=[],
+            log=log, method="Stepwise", capped=False, scores=[],
+        )
+
+    if method in ("aic_backward", "aic_forward", "vselect_forward", "vselect_backward"):
+        keep = list(post_vif) if "backward" in method else []
+        remaining = [] if "backward" in method else list(post_vif)
+        if "backward" in method:
+            while len(keep) > 1:
+                base = fit_ols(keep).aic
+                choices = []
+                for v in keep:
+                    trial = [x for x in keep if x != v]
+                    if trial:
+                        choices.append((fit_ols(trial).aic, v))
+                score, remove = min(choices)
+                if score >= base:
+                    break
+                keep.remove(remove)
+                log.append(f"Backward AIC: removed {remove}")
+        else:
+            while remaining:
+                choices = []
+                for v in remaining:
+                    trial = keep + [v]
+                    choices.append((fit_ols(trial).aic, v))
+                score, add = min(choices)
+                base = fit_ols(keep).aic if keep else -2 * np.inf
+                if keep and score >= base:
+                    break
+                keep.append(add)
+                remaining.remove(add)
+                log.append(f"Forward AIC: added {add}")
+        return SimpleNamespace(
+            xvarlist=keep, zvarlist=[], yhatlist=[], yhat2list=[],
+            log=log, method="AIC stepwise", capped=False, scores=[],
+        )
+
+    if method.startswith("vselect"):
+        candidates = post_vif
+        capped = len(candidates) > 25
+        candidates = candidates[:25]
+        if method == "vselect_forward":
+            keep, remaining = [], list(candidates)
+            while remaining:
+                choices = [(fit_ols(keep + [v]).aic, v) for v in remaining]
+                score, add = min(choices)
+                base = fit_ols(keep).aic if keep else -2 * np.inf
+                if keep and score >= base:
+                    break
+                keep.append(add)
+                remaining.remove(add)
+            return SimpleNamespace(xvarlist=keep, zvarlist=[], yhatlist=[], yhat2list=[],
+                                   log=log + (["Candidate cap: 25 covariates"] if capped else []),
+                                   method="vselect forward", capped=capped, scores=[])
+        if method == "vselect_backward":
+            keep = list(candidates)
+            while len(keep) > 1:
+                base = fit_ols(keep).aic
+                choices = [(fit_ols([x for x in keep if x != v]).aic, v) for v in keep]
+                score, remove = min(choices)
+                if score >= base:
+                    break
+                keep.remove(remove)
+            return SimpleNamespace(xvarlist=keep, zvarlist=[], yhatlist=[], yhat2list=[],
+                                   log=log + (["Candidate cap: 25 covariates"] if capped else []),
+                                   method="vselect backward", capped=capped, scores=[])
+
+        best_by_size = {}
+        yy = complete[Y].to_numpy(float)
+        n = len(complete)
+        for size in range(1, len(candidates) + 1):
+            best = None
+            for subset in combinations(candidates, size):
+                model = fit_ols(list(subset))
+                k = size + 1
+                aic = model.aic
+                aicc = aic + (2 * k * (k + 1) / max(n - k - 1, 1))
+                bic = model.bic
+                adj_r2 = 1 - (1 - model.rsquared) * (n - 1) / max(n - k, 1)
+                score = {"aic": aic, "aicc": aicc, "bic": bic, "adj_r2": adj_r2}
+                rank = score[cfg.selection_metric if cfg.selection_metric in score else "aic"]
+                if cfg.selection_metric == "adj_r2":
+                    rank = -rank
+                if best is None or rank < best[0]:
+                    best = (rank, subset, score)
+            best_by_size[size] = best
+        metric = cfg.selection_metric if cfg.selection_metric in ("aic", "aicc", "bic", "adj_r2") else "aic"
+        ranked = sorted(best_by_size.items(), key=lambda item: (
+            item[1][2][metric] if metric != "adj_r2" else -item[1][2][metric]
+        ))
+        chosen = ranked[0][1][1]
+        scores = [
+            {"size": size, "variables": list(best[1]), "aic": best[2]["aic"],
+             "aicc": best[2]["aicc"], "bic": best[2]["bic"], "adj_r2": best[2]["adj_r2"]}
+            for size, best in sorted(best_by_size.items())
+        ]
+        return SimpleNamespace(xvarlist=list(chosen), zvarlist=[], yhatlist=[], yhat2list=[],
+                               log=log + (["Candidate cap: 25 covariates"] if capped else []),
+                               method=f"vselect best subsets ({metric.upper()})", capped=capped, scores=scores)
+
+    raise ValueError("Unknown covariate-selection method")

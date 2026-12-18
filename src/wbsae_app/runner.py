@@ -43,6 +43,12 @@ def launch(cfg: RunConfig, run_dir: Optional[Path] = None) -> Path:
         kw["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kw["start_new_session"] = True
+    env = os.environ.copy()
+    src = Path(__file__).resolve().parents[1]
+    old_pythonpath = env.get("PYTHONPATH", "")
+    parts = [str(src)] + ([old_pythonpath] if old_pythonpath else [])
+    env["PYTHONPATH"] = os.pathsep.join(parts)
+    kw["env"] = env
     with open(run_dir / "worker_stdout.txt", "w", encoding="utf-8") as out:
         p = subprocess.Popen([sys.executable, "-m", "wbsae_app.worker", str(run_dir)],
                              stdout=out, stderr=subprocess.STDOUT, cwd=str(run_dir), **kw)
@@ -55,7 +61,14 @@ def status(run_dir) -> dict:
     if st.get("state") in ("running", "queued") and st.get("pid") and not _alive(st["pid"]):
         st = read_status(run_dir)  # it may have finished between the two reads
         if st.get("state") in ("running", "queued"):  # died without a final state (killed, out of memory)
-            write_status(run_dir, state="failed", phase="Failed", error="the run ended unexpectedly; see run.log")
+            details = ""
+            stdout = Path(run_dir) / "worker_stdout.txt"
+            if stdout.exists():
+                details = "\n".join(stdout.read_text(encoding="utf-8", errors="replace").splitlines()[-20:])
+            error = "the run ended unexpectedly; see run.log"
+            if details:
+                error = details
+            write_status(run_dir, state="failed", phase="Failed", error=error)
             st = read_status(run_dir)
     return st
 

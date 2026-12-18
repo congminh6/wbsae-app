@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 from shiny import App, reactive, render, req, ui
 
-from . import __version__, codegen, results, runner, wbsae_origin
+from . import APP_NAME, __version__, codegen, results, runner, wbsae_origin
 from .config import RunConfig, parse_numbers
 from .data import numeric_columns, read_table
 from .methods import FGT, INDICATORS, METHODS, TRANSFORMS
@@ -62,6 +62,70 @@ def nav(step: str):
 def part(title: str):
     """Marks the start of a part of a step: shown as a sub-tab or as a section of one long page."""
     return ui.div(class_="wb-part-mark", **{"data-part": title})
+
+
+STAGE_ALIASES = {"means": "data", "model_settings": "model", "sim_options": "simulation",
+                 "run_stage": "simulation"}
+STAGE_LANGUAGES = {"files": ("python", "r", "stata"), "data": ("python", "r", "stata"),
+                   "comparison": ("python", "r", "stata"), "selection": ("python", "r", "stata"), "model": ("python", "r", "stata"),
+                   "checks": ("python", "r", "stata"), "simulation": ("python", "r", "stata")}
+
+
+def stage_code_panel(stage: str, title: str):
+    base = STAGE_ALIASES.get(stage, stage)
+    panels = []
+    for label, lang, ext in (("Python", "python", "py"), ("R", "r", "R"), ("Stata", "stata", "do")):
+        if lang not in STAGE_LANGUAGES[base]:
+            panels.append(ui.nav_panel(label, note("info", f"{label} code for this operation is not available yet.")))
+        else:
+            id_ = f"{stage}_{lang}"
+            panels.append(ui.nav_panel(label,
+                ui.div(ui.tags.button("Copy", class_="btn btn-sm btn-outline-primary", type="button",
+                                      onclick=f"wbCopy('stage_code_{id_}', this)"),
+                       ui.download_button(f"dl_stage_{id_}", f"Download {stage}.{ext}", class_="btn-sm"),
+                       style="display:flex;gap:.5rem;margin:.5rem 0"),
+                ui.output_code(f"stage_code_{id_}")))
+    return ui.tags.details(ui.tags.summary(title, class_="wb-sec", style="cursor:pointer"),
+                  ui.p("Code uses the current settings. Interactive Python stages require the installed Studio. "
+                       "The estimation section uses the saved model; final scripts also show the earlier stages.",
+                       class_="text-muted", style="font-size:.82rem"),
+                  ui.navset_tab(*panels), class_="wb-code-panel", style="margin:.8rem 0")
+
+
+def environment_summary(report: dict):
+    py, r, stata = report["python"], report["r"], report["stata"]
+    missing = [f"{name}: {value}" for name, value in py["imports"].items()
+               if str(value).startswith("MISSING")]
+    python_status = (f"Python {py['version']}: required packages available." if py["python_ok"] else
+                     f"Python {py['version']}: not ready. " +
+                     ("; ".join(missing) if missing else "Python 3.10 or newer is required."))
+    r_status = ("R not found (optional)." if not r["found"] else
+                f"R: wbsae {r['wbsae']}." + (f" {r['error']}" if r.get("error") else ""))
+    stata_status = ("Stata not found (optional)." if not stata["found"] else
+                    "Stata found; the sae package has not been checked. Run 'which sae' in Stata.")
+    return ui.div(ui.p(python_status), ui.p(r_status), ui.p(stata_status),
+                  style="font-size:.85rem;margin:.7rem 0")
+
+
+def report_panel(run_dir):
+    if not run_dir:
+        return note("info", "Complete a run to download its Lao-style report.")
+    folder = Path(run_dir)
+    html_exists = (folder / "report.html").is_file()
+    word_exists = (folder / "report.docx").is_file()
+    buttons = []
+    if html_exists:
+        buttons.append(ui.download_button("dl_report", "Download report (.html)", class_="btn-sm"))
+    if word_exists:
+        buttons.append(ui.download_button("dl_report_docx", "Download report (Word)", class_="btn-sm"))
+    warning = (ui.p("The full report may be incomplete or unavailable. Check the run log for report errors.",
+                    class_="text-danger") if not (html_exists and word_exists) else None)
+    return ui.div(ui.tags.b("Final report"),
+                  ui.p("Lao-style report with the run's methods, checks, results and appendices. "
+                       "The HTML report contains figures; Word refers to the figures separately.",
+                       class_="text-muted", style="font-size:.85rem"),
+                  ui.div(*buttons, style="display:flex;gap:.5rem;flex-wrap:wrap"), warning,
+                  class_="wb-card", style="padding:.8rem 1rem;margin:.5rem 0")
 
 
 def step_panel(step: str, *content):
@@ -99,6 +163,26 @@ def front_page():
                ui.div(ui.tags.b("Check"), ui.span("Data readiness checks before every run; intervals for every estimate.")),
                class_="wb-feat"),
         class_="wb-hero"),
+        ui.div(ui.div(ui.h6("Software and packages"),
+                      ui.p("Check the software used by this Studio. R and Stata are optional and are only needed "
+                           "to run their generated scripts." + ("" if LOCAL else " Checks run on the server."),
+                           class_="text-muted", style="font-size:.85rem"),
+                      ui.input_action_button("check_environment", "Check software", class_="btn-sm"),
+                      ui.output_ui("environment_status"),
+                      ui.tags.details(ui.tags.summary("One-time package setup"),
+                          ui.p("Python 3.10 or newer, from the extracted Studio folder (Windows):"),
+                          ui.tags.pre(r"python -m pip install vendor\wbsae-1.0.0-py3-none-any.whl ."),
+                          ui.p("macOS or Linux:"),
+                          ui.tags.pre("python3 -m pip install vendor/wbsae-1.0.0-py3-none-any.whl ."),
+                          ui.p("R: install the wbsae source archive supplied by the maintainer, replacing the path:"),
+                          ui.tags.pre('install.packages("path/to/wbsae.tar.gz", repos = NULL, type = "source")\n'
+                                      "library(wbsae)"),
+                          ui.p("For R, install haven to read Stata files or arrow to read Parquet files."),
+                          ui.p("Stata:"),
+                          ui.tags.pre("ssc install sae\nwhich sae"),
+                          ui.p("Stata model checks require Stata 16 or newer."),
+                          style="font-size:.82rem;margin-top:.7rem"),
+                      class_="wb-card"), class_="wb-load"),
         ui.div(ui.div(ui.h6("Load saved settings"),
                       ui.layout_columns(
                           ui.div(ui.input_selectize("recent", "A previous run", choices={}, width="100%"),
@@ -113,23 +197,31 @@ def front_page():
 
 def guides_menu():
     items = [ui.tags.li(ui.input_action_link(f"help_{k}", t, class_="dropdown-item")) for k, (t, _) in HELP.items()]
-    items += [ui.tags.li(ui.tags.hr(class_="dropdown-divider")),
-              ui.tags.li(ui.input_action_link("help_changes", "Changes in each version", class_="dropdown-item"))]
-    return ui.div(ui.tags.button("Guides and notes ▾", class_="btn btn-sm dropdown-toggle", type="button",
+    return ui.div(ui.tags.button("Guides", class_="btn btn-sm dropdown-toggle", type="button",
+                                 **{"data-bs-toggle": "dropdown"}),
+                  ui.tags.ul(*items, class_="dropdown-menu dropdown-menu-end"), class_="dropdown")
+
+
+def notes_menu():
+    items = [
+        ui.tags.li(ui.input_action_link("help_changes", "Changes", class_="dropdown-item")),
+        ui.tags.li(ui.input_action_link("notes_about", "About", class_="dropdown-item")),
+    ]
+    return ui.div(ui.tags.button("Notes", class_="btn btn-sm dropdown-toggle", type="button",
                                  **{"data-bs-toggle": "dropdown"}),
                   ui.tags.ul(*items, class_="dropdown-menu dropdown-menu-end"), class_="dropdown")
 
 
 app_ui = ui.page_fluid(
     ui.tags.style(CSS), ui.tags.script(JS),
-    ui.div(ui.div(ui.input_action_link("go_start", "▦  wbsae small area estimation"),
-                  ui.tags.small("Unit-level estimates of poverty and welfare"), class_="wb-brand"),
+    ui.div(ui.div(ui.input_action_link("go_start", APP_NAME),
+                  ui.tags.small("Small area estimation and poverty mapping"), class_="wb-brand"),
            ui.div(ui.div(ui.tags.button("Long page", type="button", class_="btn btn-sm", **{"data-layout": "long"},
                                         onclick="wbSetLayout('long')"),
                          ui.tags.button("Tabs", type="button", class_="btn btn-sm", **{"data-layout": "tabs"},
                                         onclick="wbSetLayout('tabs')"),
                          class_="btn-group wb-layout", title="Show each step as one long page, or its parts as tabs"),
-                  guides_menu(), ui.input_action_button("about", "About", class_="btn-sm"),
+                  guides_menu(), notes_menu(),
                   style="display:flex;gap:.4rem"), class_="wb-top"),
     ui.div(
         ui.panel_conditional(
@@ -168,6 +260,7 @@ app_ui = ui.page_fluid(
                        note("info", "A person file read as households counts each person once per household member. "
                                     "The readiness check warns when the household size contradicts your choice."),
                        ui.input_action_button("read_files", "Read the files", class_="btn-outline-primary btn-sm"),
+                       stage_code_panel("files", "Code: read the files"),
                        part("Area code"),
                        sec("Area code"),
                        ui.p("The area code links survey and census households to places. It is numeric and "
@@ -249,7 +342,8 @@ app_ui = ui.page_fluid(
                            ui.input_select("group_level", lab("Model groups", "One national model, or separate models "
                                            "for groups of units at this level (often the representative level); "
                                            "set up in step 3."), {}),
-                           col_widths=(6, 6))),
+                           col_widths=(6, 6)),
+                       stage_code_panel("data", "Code: prepare data and area codes")),
             step_panel("vars",
                        part("Variables"),
                        ui.layout_columns(
@@ -372,6 +466,7 @@ app_ui = ui.page_fluid(
                            ui.input_action_button("match_covariates", "Verify and add matched variables",
                                                   class_="btn-sm btn-outline-primary"),
                            ui.output_ui("match_covariates_result")),
+                       stage_code_panel("means", "Code: prepare area means"),
                        part("Compare survey and census"),
                        ui.div(ui.div(ui.tags.b("Compare survey and census", style="font-size:.95rem"),
                                      ui.div(ui.input_select("cmp_level", None, {"": "National only"} | {
@@ -385,7 +480,9 @@ app_ui = ui.page_fluid(
                                    "distributions (continuous) or category shares, and census values outside the "
                                    "survey's range. Differences are flagged only when larger than survey sampling "
                                    "error explains.", class_="text-muted", style="font-size:.82rem;margin:.3rem 0"),
-                              ui.output_ui("cmp_view"), class_="wb-card", style="padding:.8rem 1rem;margin-top:.8rem")),
+                              ui.output_ui("cmp_view"),
+                              stage_code_panel("comparison", "Code: compare survey and census"),
+                              class_="wb-card", style="padding:.8rem 1rem;margin-top:.8rem")),
             step_panel("model",
                        part("Model settings"),
                        ui.panel_conditional("input.group_level !== ''",
@@ -431,13 +528,29 @@ app_ui = ui.page_fluid(
                            col_widths=(6, 6)),
                        ui.p("Engine: Python. Every run also saves the same run as an R and a Stata script.",
                             class_="text-muted", style="font-size:.82rem"),
+                       stage_code_panel("model_settings", "Code: fit the configured model"),
                        part("Model check"),
                        ui.div(ui.div(ui.tags.b("Model check", style="font-size:.95rem"),
                                      ui.div(ui.input_action_button("fit_btn", "Fit model", class_="btn-sm btn-primary"),
                                             ui.input_action_button("stab_btn", "Check stability",
                                                                    class_="btn-sm btn-outline-primary"),
-                                            ui.input_radio_buttons("sel_method", None, {"stepwise": "Stepwise (p-values)",
-                                                                   "aic": "Forward (AIC)"}, inline=True),
+                                            ui.input_select("sel_method", "Selection method",
+                                                            {"sae_auto": "SAE auto model",
+                                                             "stepwise_backward": "Stepwise — backward, by p-value",
+                                                             "stepwise_forward": "Stepwise — forward, by p-value",
+                                                             "aic_backward": "Stepwise — backward, by AIC",
+                                                             "aic_forward": "Stepwise — forward, by AIC",
+                                                             "vselect_best": "vselect — best subsets",
+                                                             "vselect_forward": "vselect — forward",
+                                                             "vselect_backward": "vselect — backward"},
+                                                            selected="sae_auto", width="100%"),
+                                            ui.input_numeric("sel_pr", "p-value threshold (%)", 5.0, min=0.1, max=50,
+                                                             step=0.1),
+                                            ui.input_numeric("sel_vif", "Maximum VIF", 5.0, min=1, step=0.1),
+                                            ui.input_select("sel_metric", "Best-subset ranking",
+                                                            {"aic": "AIC", "aicc": "AICc", "bic": "BIC",
+                                                             "adj_r2": "Adjusted R²"},
+                                                            selected="aic", width="100%"),
                                             ui.input_action_button("select_btn", "Select covariates",
                                                                    class_="btn-sm btn-outline-primary"),
                                             style="display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;"
@@ -450,7 +563,14 @@ app_ui = ui.page_fluid(
                                    "drops collinear variables (VIF above 5), then selects the welfare model and the "
                                    "alpha model from the covariates in step 2.", class_="text-muted",
                                    style="font-size:.82rem;margin:.3rem 0"),
+                              ui.panel_conditional(
+                                  "input.sel_method === 'vselect_best'",
+                                  note("warn", "Best-subset selection can fit up to 33,554,431 models at the "
+                                       "25-candidate cap. It may take a very long time; reduce the candidate list "
+                                       "or use a stepwise method.")),
                               ui.output_ui("fit_view"), ui.output_ui("stab_view"),
+                              stage_code_panel("selection", "Code: select covariates"),
+                              stage_code_panel("model", "Code: fit the model"),
                               class_="wb-card", style="padding:.8rem 1rem;margin-top:.4rem"),
                        part("Assumption checks"),
                        ui.div(ui.div(ui.tags.b("Normality, prediction and twentile checks", style="font-size:.95rem"),
@@ -468,6 +588,7 @@ app_ui = ui.page_fluid(
                                    "Compare transformations repeats the fit and the checks for each transformation "
                                    "(Lao Table 2).", class_="text-muted", style="font-size:.82rem;margin:.3rem 0"),
                               ui.output_ui("lao_view"), ui.output_ui("sweep_view"),
+                              stage_code_panel("checks", "Code: run assumption checks"),
                               class_="wb-card", style="padding:.8rem 1rem;margin-top:.4rem")),
             step_panel("sim",
                        part("Indicators and replications"),
@@ -503,6 +624,7 @@ app_ui = ui.page_fluid(
                        ),
                        note("info", "10–20 replications for a quick test; 100 or more (200+ for the bootstrap) "
                                     "for estimates you report."),
+                       stage_code_panel("simulation", "Code: full estimation run"),
                        part("Optional: benchmarking and profiles"),
                        ui.panel_conditional("['h3','elleb'].includes(input.method)",
                            ui.layout_columns(
@@ -532,7 +654,8 @@ app_ui = ui.page_fluid(
                                                         "draw, for your own analysis (wbsae.proc_indicators, "
                                                         "proc_stats). Can be large: the readiness check gives the "
                                                         "size."))),
-                               col_widths=(8, 4)))),
+                               col_widths=(8, 4))),
+                       stage_code_panel("sim_options", "Code: estimation with these options")),
             step_panel("review",
                        part("Summary and readiness"),
                        ui.layout_columns(
@@ -548,23 +671,27 @@ app_ui = ui.page_fluid(
                        ui.p("Follows every choice in steps 1-4: one national model, or one block per model group "
                             "with its own settings followed by the recombination.", class_="text-muted",
                             style="font-size:.82rem"),
+                       ui.tags.details(ui.tags.summary("Show full scripts", class_="wb-sec", style="cursor:pointer"),
                        ui.navset_tab(*[ui.nav_panel(name, ui.div(
                            ui.tags.button("Copy", class_="btn btn-sm btn-outline-primary", type="button",
                                           onclick=f"wbCopy('code_{key}', this)"),
                            ui.download_button(f"dl_code_{key}", f"Download {fname}", class_="btn-sm"),
                            style="display:flex;gap:.5rem;margin:.5rem 0"), ui.output_code(f"code_{key}"))
                            for name, key, fname in (("Python", "python", "run.py"), ("R", "r", "run.R"),
-                                                    ("Stata", "stata", "run.do"))])),
+                                                    ("Stata", "stata", "run.do"))]), class_="wb-code-panel")),
             step_panel("run",
                        ui.output_ui("run_gate"),
                        ui.div(ui.input_action_button("run_btn", "Run model", class_="btn-success"),
                               ui.input_action_button("stop_btn", "Stop", class_="btn-outline-danger"),
                               style="display:flex;gap:.5rem;margin-bottom:.8rem"),
                        ui.output_ui("run_panel"),
+                       ui.output_ui("run_poll_warning"),
+                       stage_code_panel("run_stage", "Code: full estimation run"),
                        ui.tags.details(ui.tags.summary("Run log", style="font-size:.85rem"),
                                        ui.output_code("run_log"))),
             step_panel("results",
                        ui.output_ui("results_head"),
+                       ui.output_ui("results_report"),
                        ui.layout_columns(ui.input_select("res_ind", "Indicator", {}),
                                          ui.input_select("res_level", "Level", {}, width="100%"), col_widths=(6, 5)),
                        part("OLS model"),
@@ -635,8 +762,6 @@ app_ui = ui.page_fluid(
                               ui.download_button("dl_full", "Full workbook (.xlsx)", class_="btn-sm btn-outline-primary"),
                               ui.download_button("dl_csv", "Estimates (.csv)", class_="btn-sm"),
                               ui.download_button("dl_xlsx", "Estimates (.xlsx)", class_="btn-sm"),
-                              ui.download_button("dl_report", "Report (.html)", class_="btn-sm"),
-                              ui.download_button("dl_report_docx", "Report (Word)", class_="btn-sm"),
                               ui.download_button("dl_scripts", "Scripts and settings (.zip)", class_="btn-sm"),
                               ui.input_action_button("open_folder", "Open the run folder", class_="btn-sm")
                               if LOCAL else None,
@@ -646,7 +771,7 @@ app_ui = ui.page_fluid(
                        sec("Estimates at this level"), ui.output_data_frame("est_table")),
             id="wizard", selected="start"),
         class_="wb-main"),
-    title="wbsae app",
+    title=APP_NAME,
 )
 
 
@@ -774,8 +899,32 @@ def server(input, output, session):
     cmp_res = reactive.value(None)      # covariate comparison
     fit_res = reactive.value(None)      # model check
     sel_res = reactive.value(None)      # covariate selection (to apply)
+    selection_history = reactive.value(None)
     stab_res = reactive.value(None)     # stability check
     covariate_match = reactive.value(None)
+    environment_result = reactive.value(None)
+
+    @reactive.effect
+    @reactive.event(input.check_environment)
+    async def _check_environment():
+        from . import environment
+        with ui.Progress() as progress:
+            progress.set(message="Checking software and packages...")
+            try:
+                report = await asyncio.to_thread(environment.check)
+            except OSError as exc:
+                environment_result.set(str(exc))
+                return
+        environment_result.set(report)
+
+    @render.ui
+    def environment_status():
+        result = environment_result()
+        if result is None:
+            return ui.p("Not checked yet.", class_="text-muted", style="font-size:.85rem;margin:.5rem 0")
+        if isinstance(result, str):
+            return note("err", f"Software check failed: {result}")
+        return environment_summary(result)
 
     # ---------------- navigation ----------------
     def goto(step):
@@ -823,17 +972,29 @@ def server(input, output, session):
     @reactive.effect
     @reactive.event(input.help_changes)
     def _changes():
-        p = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
-        txt = p.read_text(encoding="utf-8") if p.exists() else "See CHANGELOG.md in the app folder."
-        ui.modal_show(ui.modal(ui.tags.pre(txt, style="white-space:pre-wrap"), title="Changes in each version",
-                               easy_close=True, size="l"))
+        github = "https://github.com/congminh6/wbsae-app/blob/main/CHANGELOG.md"
+        ui.modal_show(ui.modal(
+            ui.p(ui.tags.b("Version 0.10.3"),
+                 ui.tags.br(),
+                 ui.tags.small("Released 2026-12-06")),
+            ui.tags.ul(
+                ui.tags.li("Separate models can be fitted and recombined by model group."),
+                ui.tags.li("Lao-style model checks and the HTML/Word report are included."),
+                ui.tags.li("Area codes, levels and run scripts are kept consistent across the app."),
+            ),
+            ui.p(ui.tags.a("View full changelog on GitHub", href=github, target="_blank",
+                           rel="noopener"),
+                 class_="text-muted"),
+            title="Recent changes",
+            easy_close=True,
+        ))
 
     @reactive.effect
-    @reactive.event(input.about)
+    @reactive.event(input.notes_about)
     def _about():
         import wbsae
         ui.modal_show(ui.modal(
-            ui.p(f"wbsae app {__version__} · wbsae {wbsae.__version__} · Python {sys.version.split()[0]}"),
+            ui.p(f"{APP_NAME} {__version__} · using wbsae {wbsae.__version__} · Python {sys.version.split()[0]}"),
             ui.p(f"wbsae is used from: {wbsae_origin()}", class_="text-muted", style="font-size:.85rem"),
             ui.p("R and Python ports of the World Bank Stata package sae (Corral, Molina, Nguyen and others)."),
             ui.p(f"Runs are saved in {runner.runs_root()}"), title="About", easy_close=True))
@@ -877,6 +1038,10 @@ def server(input, output, session):
             method=input.method(), welfare_log=bool(input.welfare_log()), transform=nat["transform"],
             zvar=nat["zvar"],
             reml2_area_digits=input.reml2_area_digits() or 1, eta=input.eta(), epsilon=input.epsilon(),
+            selection_method=nat["selection_method"], selection_pr=nat["selection_pr"],
+            selection_vif=nat["selection_vif"], selection_metric=nat["selection_metric"],
+            selection_history=nat.get("selection_history"),
+            comparison_level=int(input.cmp_level()) if input.cmp_level() else None,
             indicators=list(input.indicators() or []), plines=plines, aggids=aggids,
             mcrep=input.mcrep() or 1, bsrep=input.bsrep() or 1, rep=input.rep() or 1,
             appendsvy=bool(input.appendsvy()), seed=input.seed() or 0,
@@ -896,7 +1061,10 @@ def server(input, output, session):
         return {"covariates": list(input.covariates() or []), "transform": input.transform(),
                 "zvar": list(input.zvar() or []), "yhat": list(input.yhat() or []), "yhat2": list(input.yhat2() or []),
                 "area_means": list(input.area_means() or []), "area_means_level": int(input.area_means_level() or 0),
-                "area_means_levels": [int(x) for x in (input.area_means_levels() or [])]}
+                "area_means_levels": [int(x) for x in (input.area_means_levels() or [])],
+                "selection_method": input.sel_method(), "selection_pr": float(input.sel_pr() or 5),
+                "selection_vif": float(input.sel_vif() or 5),
+                "selection_metric": input.sel_metric(), "selection_history": selection_history()}
 
     def editing_index():
         e = last_edit()
@@ -918,6 +1086,7 @@ def server(input, output, session):
     def show_model_inputs(d: dict):
         """Put one model's (or the starting) settings into the inputs."""
         from .prep import derived_names
+        selection_history.set(d.get("selection_history"))
         tmp = RunConfig(area_means=list(d.get("area_means", [])), area_means_level=int(d.get("area_means_level", 0)),
                         area_means_levels=list(d.get("area_means_levels", []))).normalize()
         cov = list(both_cols()) + derived_names(tmp)
@@ -930,6 +1099,10 @@ def server(input, output, session):
             ui.update_selectize(k, choices={"_one": "_one (the prediction itself)"} | _choices(cov),
                                 selected=list(d.get(k, [])))
         ui.update_select("transform", selected=d.get("transform", "none"))
+        ui.update_select("sel_method", selected=d.get("selection_method", "sae_auto"))
+        ui.update_numeric("sel_pr", value=float(d.get("selection_pr", 5)))
+        ui.update_numeric("sel_vif", value=float(d.get("selection_vif", 5)))
+        ui.update_select("sel_metric", selected=d.get("selection_metric", "aic"))
 
     def edit_choices():
         return {"": "Starting settings (copied to new models)"} | {
@@ -1398,6 +1571,10 @@ def server(input, output, session):
         ui.update_text("census_path", value=cfg.census_path)
         ui.update_radio_buttons("census_rows", selected=cfg.census_rows)
         ui.update_radio_buttons("method", selected=cfg.method)
+        ui.update_select("sel_method", selected=cfg.selection_method)
+        ui.update_numeric("sel_pr", value=cfg.selection_pr)
+        ui.update_numeric("sel_vif", value=cfg.selection_vif)
+        ui.update_select("sel_metric", selected=cfg.selection_metric)
         ui.update_numeric("reml2_area_digits", value=cfg.reml2_area_digits)
         ui.update_select("eta", selected=cfg.eta)
         ui.update_select("epsilon", selected=cfg.epsilon)
@@ -1412,11 +1589,13 @@ def server(input, output, session):
         for k in ("crosswalk_path", "crosswalk_from", "crosswalk_to"):
             ui.update_text(k, value=getattr(cfg, k) or "")
         ui.update_select("boundary_level", selected=str(cfg.boundary_level))
+        ui.update_select("cmp_level", selected=str(cfg.comparison_level) if cfg.comparison_level is not None else "")
         ui.update_select("area_means_level", selected=str(cfg.area_means_level))
         ui.update_selectize("area_means_levels", selected=[str(x) for x in cfg.area_means_levels])
         from .groups import model_settings
         models_rv.set([dict(m) for m in cfg.models])
         national_rv.set(model_settings(cfg))
+        selection_history.set(cfg.selection_history)
         last_edit.set("")
         ui.update_select("edit_model", selected="")
         ui.update_text_area("groups_text", value=groups_to_text(cfg.models))
@@ -1996,15 +2175,21 @@ def server(input, output, session):
                                  type="warning")
             return
         method = input.sel_method()
+        pr = float(input.sel_pr() or 5)
+        vif = float(input.sel_vif() or 5)
+        cfg.selection_method = method
+        cfg.selection_pr = pr
+        cfg.selection_vif = vif
+        cfg.selection_metric = input.sel_metric()
         try:
             with ui.Progress() as p:
                 p.set(message="Selecting covariates …",
                       detail="Screening and fitting candidate variables. Please wait.")
-                a = await asyncio.to_thread(with_survey, fitmodel.select, cfg, method)
+                a = await asyncio.to_thread(with_survey, fitmodel.select, cfg, method, pr, vif)
         except Exception as e:  # noqa: BLE001
             ui.notification_show(f"Selection failed: {e}", type="error", duration=10)
             return
-        sel_res.set(a)
+        sel_res.set({"result": a, "config": cfg})
         dropped = [c for c in cfg.covariates if c not in a.xvarlist]
         body = [ui.p(ui.tags.b(f"Welfare model ({len(a.xvarlist)} of {len(cfg.covariates)}): "), ", ".join(a.xvarlist)),
                 ui.p(ui.tags.b("Dropped: "), ", ".join(dropped) or "none"),
@@ -2013,6 +2198,23 @@ def server(input, output, session):
                      ui.tags.b("… × squared prediction: "), ", ".join(a.yhat2list) or "none"),
                 ui.p("Apply replaces the covariates in step 2 and the alpha model in step 3. The candidates you "
                      "dropped stay available in the lists.", class_="text-muted", style="font-size:.85rem")]
+        if getattr(a, "log", None):
+            body.insert(2, ui.div(sec("Selection log"),
+                                  ui.tags.ul(*[ui.tags.li(x) for x in a.log], style="font-size:.82rem")))
+        if getattr(a, "capped", False):
+            body.append(note("warn", "The candidate list was capped at 25 covariates for best-subset selection."))
+        scores = getattr(a, "scores", None)
+        if scores:
+            rows = "".join(
+                f"<tr><td>{r['size']}</td><td>{html.escape(', '.join(r['variables']))}</td>"
+                f"<td>{r['aic']:.2f}</td><td>{r['aicc']:.2f}</td><td>{r['bic']:.2f}</td>"
+                f"<td>{r['adj_r2']:.4f}</td></tr>"
+                for r in scores
+            )
+            body.append(ui.HTML(
+                '<div class="wb-scroll"><table class="table table-sm wb-sum"><tr><th>Size</th><th>Variables</th>'
+                '<th>AIC</th><th>AICc</th><th>BIC</th><th>Adjusted R²</th></tr>' + rows + "</table></div>"
+            ))
         if METHODS[cfg.method].zvar is False:
             body.append(note("info", "The chosen method has no alpha model: only the welfare model is applied."))
         ui.modal_show(ui.modal(*body, title="Selected model", easy_close=True,
@@ -2022,9 +2224,19 @@ def server(input, output, session):
     @reactive.effect
     @reactive.event(input.apply_sel)
     def _apply_sel():
-        a = sel_res()
-        if a is None:
+        selected = sel_res()
+        if selected is None:
             return
+        a, before = selected["result"], selected["config"]
+        if work_cfg() != before:
+            ui.modal_remove()
+            ui.notification_show("Settings changed during selection. Run selection again before applying it.",
+                                 type="warning")
+            return
+        snapshot = before.to_dict()
+        snapshot["selection_history"] = None
+        snapshot["models"] = []
+        selection_history.set({"config": snapshot, "selected": list(a.xvarlist)})
         ui.update_selectize("covariates", selected=list(a.xvarlist))
         if METHODS[input.method()].zvar:
             ui.update_selectize("zvar", selected=list(a.zvarlist))
@@ -2113,9 +2325,50 @@ def server(input, output, session):
         if not (cfg.welfare and cfg.area and (cfg.covariates or is_grouped(cfg))):
             return "Complete steps 1 to 4 first."
         try:
-            return codegen.scripts(cfg)[lang]
+            level = int(input.cmp_level()) if input.cmp_level() else None
+            return codegen.scripts(cfg, level)[lang]
         except Exception as e:  # noqa: BLE001
             return f"(script not available yet: {e})"
+
+    def stage_code(stage, lang):
+        from .groups import is_grouped
+        base = STAGE_ALIASES.get(stage, stage)
+        cfg = state()[0] if base == "simulation" else work_cfg()
+        comment = "*" if lang == "stata" else "#"
+        if not (cfg.survey_path and cfg.census_path):
+            return f"{comment} Select the survey and census files first."
+        if base != "files" and not cfg.area:
+            return f"{comment} Select the area code first."
+        if base in ("selection", "model", "checks", "simulation") and not (
+                cfg.welfare and (cfg.covariates or (base == "simulation" and is_grouped(cfg)))):
+            return f"{comment} Select welfare and covariates first."
+        level = int(input.cmp_level()) if base == "comparison" and input.cmp_level() else None
+        if base == "selection":
+            cfg, historical = codegen.selection_code_config(cfg)
+            if historical:
+                return (f"{comment} Uses the candidates and settings from the applied selection.\n" +
+                        codegen.stage_script(cfg, base, lang, level))
+        return codegen.stage_script(cfg, base, lang, level)
+
+    def register_stage_code(stage, lang, ext):
+        id_ = f"{stage}_{lang}"
+
+        @output(id=f"stage_code_{id_}")
+        @render.code
+        def _stage_view():
+            return stage_code(stage, lang)
+
+        @output(id=f"dl_stage_{id_}")
+        @render.download(filename=f"{stage}.{ext}")
+        def _stage_download():
+            yield stage_code(stage, lang)
+
+    for stage in ("files", "data", "means", "comparison", "model_settings", "selection", "model",
+                  "checks", "simulation", "sim_options", "run_stage"):
+        base = STAGE_ALIASES.get(stage, stage)
+        for lang, ext in (("python", "py"), ("r", "R"), ("stata", "do")):
+            if lang in STAGE_LANGUAGES[base]:
+                register_stage_code(stage, lang, ext)
 
     @render.download(filename="run.py")
     def dl_code_python():
@@ -2176,12 +2429,19 @@ def server(input, output, session):
     # outputs that redraw every second make the page flicker and jump.
     run_status = reactive.value({})
     run_log_text = reactive.value("")
+    poll_error = reactive.value("")
     _SHOWN = ("state", "phase", "error", "seconds", "started")
 
     @reactive.effect
     def _poll_run():
         rd = current_run()
-        st = runner.status(rd) if rd is not None else {}
+        try:
+            st = runner.status(rd) if rd is not None else {}
+        except PermissionError as exc:
+            poll_error.set(str(exc))
+            reactive.invalidate_later(1)
+            return
+        poll_error.set("")
         if st.get("state") in ("running", "queued"):
             reactive.invalidate_later(1)
         with reactive.isolate():
@@ -2192,6 +2452,11 @@ def server(input, output, session):
         log = runner.log_tail(rd, 60) if rd is not None else ""
         if log != old_log:
             run_log_text.set(log)
+
+    @render.ui
+    def run_poll_warning():
+        error = poll_error()
+        return note("warn", f"Could not read run status; retrying: {error}") if error else None
 
     @reactive.calc
     def run_state():
@@ -2324,6 +2589,11 @@ def server(input, output, session):
         cfg = RunConfig.load(Path(f[0]) / "config.yml")
         return ui.p(f"{cfg.title or 'Model run'} · {METHODS[cfg.method].label} · folder {Path(f[0]).name}",
                     class_="text-muted", style="font-size:.85rem")
+
+    @render.ui
+    def results_report():
+        f = finished()
+        return report_panel(f[0] if f else None)
 
     lao_res = reactive.value(None)
     sweep_res = reactive.value(None)

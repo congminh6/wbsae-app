@@ -146,26 +146,75 @@ function wbCopy(id, btn) {
       const card = bar.parentNode;
       const parts = Array.from(card.children).filter(function (e) { return e.classList.contains('wb-part'); });
       const links = bar.querySelectorAll('.nav-link');
-      // a part whose content is all hidden (conditional panels) gets no tab
-      const has = parts.map(function (p) {
-        return Array.from(p.children).some(function (c) { return c.style.display !== 'none'; });
-      });
-      if (!has[card.wbActive]) card.wbActive = Math.max(0, has.indexOf(true));
+      if (card.wbActive >= parts.length) card.wbActive = 0;
       bar.style.display = mode === 'tabs' ? '' : 'none';
       parts.forEach(function (p, i) {
         const on = mode !== 'tabs' || i === card.wbActive;
         const was = p.style.display !== 'none';
         p.style.display = on ? '' : 'none';
         p.classList.toggle('wb-part-long', mode !== 'tabs');
-        links[i].parentNode.style.display = has[i] ? '' : 'none';
+        links[i].parentNode.style.display = '';
         links[i].classList.toggle('active', i === card.wbActive);
         if (on !== was) {            // let Shiny draw outputs that just became visible
           $(p).trigger(on ? 'shown' : 'hidden');
           if (on) window.dispatchEvent(new Event('resize'));
         }
       });
+      const next = card.querySelector('[id^="next_"]');
+      const back = card.querySelector('[id^="back_"]');
+      const stepNames = {
+        data: 'Input data', vars: 'Map variables', model: 'Model',
+        sim: 'Indicators & simulation', review: 'Review & check',
+        run: 'Run', results: 'Results'
+      };
+      const ids = ['data', 'vars', 'model', 'sim', 'review', 'run', 'results'];
+      if (mode === 'tabs' && parts.length > 1) {
+        const i = card.wbActive;
+        if (next) {
+          if (i < parts.length - 1) next.textContent = 'Next: ' + parts[i + 1].dataset.title;
+          else {
+            const stepId = next.id.replace('next_', '');
+            const nextId = ids[ids.indexOf(stepId) + 1];
+            next.textContent = nextId ? 'Next: ' + stepNames[nextId] : 'Next';
+          }
+        }
+        if (back) {
+          if (i > 0) back.textContent = 'Back: ' + parts[i - 1].dataset.title;
+          else {
+            const stepId = back.id.replace('back_', '');
+            const prevId = ids[ids.indexOf(stepId) - 1];
+            back.textContent = prevId ? 'Back: ' + stepNames[prevId] : 'Back';
+          }
+        }
+      } else {
+        document.querySelectorAll('.wb-nav [id^="next_"]').forEach(function (b) {
+          if (b.id) b.textContent = b.id === 'next_results' ? 'Next' : 'Next >';
+        });
+        document.querySelectorAll('.wb-nav [id^="back_"]').forEach(function (b) {
+          if (b.id) b.textContent = b.id === 'back_data' ? '< Back' : '< Back';
+        });
+      }
     });
   }
+  document.addEventListener('click', function (event) {
+    const button = event.target.closest('[id^="next_"], [id^="back_"]');
+    if (!button || layout() !== 'tabs') return;
+    const card = button.closest('.wb-card');
+    if (!card) return;
+    const parts = Array.from(card.children).filter(function (e) { return e.classList.contains('wb-part'); });
+    if (parts.length < 2) return;
+    if (button.id.startsWith('next_') && card.wbActive < parts.length - 1) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      card.wbActive += 1;
+      apply();
+    } else if (button.id.startsWith('back_') && card.wbActive > 0) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      card.wbActive -= 1;
+      apply();
+    }
+  }, true);
   window.wbSetLayout = function (m) { try { localStorage.setItem('wbLayout', m); } catch (e) {} apply(); };
   $(build);
   $(document).on('shiny:conditional', function () { setTimeout(apply, 0); });
@@ -241,6 +290,9 @@ puts runs with different settings side by side; <i>All results (.zip)</i> holds 
 figures, report and scripts.</li></ol>
 <p><b>Layout.</b> <i>Long page</i> shows each step in full; <i>Tabs</i> (top right) turns the parts of a step
 into sub-tabs. The choice is kept in this browser.</p>
+<p><b>Walkthrough.</b> A screen-by-screen guide is kept in
+<code>docs/walkthrough/walkthrough.md</code>. Rerun
+<code>python scripts/make_walkthrough.py</code> after UI changes; add <code>--video</code> to record a WebM.</p>
 <p>You can move freely between steps. Only Run waits for a readiness check without errors, and any
 change to the settings asks for a new check.</p>"""),
     "methods": ("Methods", """

@@ -62,6 +62,13 @@ class RunConfig:
     reml2_area_digits: int = 2
     eta: str = "normal"
     epsilon: str = "normal"
+    selection_method: str = "sae_auto"             # sae_auto | stepwise_backward | stepwise_forward |
+                                                   # aic_backward | aic_forward | vselect_best | vselect_forward | vselect_backward
+    selection_pr: float = 5.0                      # significance threshold in percent
+    selection_vif: float = 5.0                     # maximum candidate VIF
+    selection_metric: str = "aic"                  # best-subset ranking criterion
+    selection_history: Optional[dict] = None       # inputs and result of the last applied selection
+    comparison_level: Optional[int] = None         # digits dropped for the optional domain comparison
     # 4. simulation and indicators
     indicators: List[str] = field(default_factory=lambda: ["fgt0", "fgt1", "fgt2"])
     plines: List[float] = field(default_factory=list)
@@ -132,7 +139,7 @@ class RunConfig:
         self.area_means = [v for v in self.area_means if v]
         self.benchmark_indicators = [b for b in self.benchmark_indicators if b]
         self.profile_vars = [v for v in self.profile_vars if v]
-        for k in ("rep_level", "group_level"):
+        for k in ("rep_level", "group_level", "comparison_level"):
             v = getattr(self, k)
             setattr(self, k, None if v in ("", None) else int(v))
         from .groups import normalize_models

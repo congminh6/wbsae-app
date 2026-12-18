@@ -22,7 +22,8 @@ import pandas as pd
 
 # settings that each model has on its own; the rest (data, method, indicators, replications ...) are shared
 MODEL_KEYS = ("covariates", "transform", "zvar", "yhat", "yhat2", "area_means", "area_means_level",
-              "area_means_levels")
+              "area_means_levels", "selection_method", "selection_pr", "selection_vif", "selection_metric",
+              "selection_history")
 MIN_HH = 300          # rule of thumb for the survey households of one model (Ahmed et al. 2014)
 
 

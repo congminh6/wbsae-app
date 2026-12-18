@@ -44,15 +44,27 @@ def write_status(run_dir: Path, **fields) -> None:
     cur.update(fields, updated=datetime.now().isoformat(timespec="seconds"))
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(cur, indent=2), encoding="utf-8")
-    os.replace(tmp, p)
+    for attempt in range(10):
+        try:
+            os.replace(tmp, p)
+            break
+        except PermissionError:
+            if attempt == 9:
+                raise
+            time.sleep(.02)
 
 
 def read_status(run_dir: Path) -> dict:
     p = Path(run_dir) / STATUS
-    try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {}
+    for attempt in range(10):
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            return {}
+        except PermissionError:
+            if attempt == 9:
+                raise
+            time.sleep(.02)
 
 
 def run(run_dir) -> int:
@@ -81,14 +93,15 @@ def run(run_dir) -> int:
 
         from . import __version__, codegen
         from .config import RunConfig
-        from .data import read_table
+        from .data import clear_cache, read_table
         from .methods import METHODS, call_spec, census_varlist
         from .prep import completeness, prepare
 
         cfg = RunConfig.load(run_dir / CONFIG)
         m = METHODS[cfg.method]
         from . import wbsae_origin
-        info = {"app": __version__, "wbsae": wbsae.__version__, "wbsae_from": wbsae_origin(), "python": platform.python_version(),
+        from . import APP_NAME
+        info = {"app": __version__, "app_name": APP_NAME, "wbsae": wbsae.__version__, "wbsae_from": wbsae_origin(), "python": platform.python_version(),
                 "numpy": np.__version__, "pandas": pd.__version__, "engine": cfg.engine, "method": m.label}
         (run_dir / "run_info.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
         log(f"wbsae {wbsae.__version__} ({info['wbsae_from']}), Python {platform.python_version()}; method: {m.label}")
@@ -98,6 +111,7 @@ def run(run_dir) -> int:
         grouped = groups.is_grouped(cfg)
         phase("Reading the survey and census")
         raw_svy, raw_cen = read_table(cfg.survey_path), read_table(cfg.census_path)
+        clear_cache()
 
         def estimate(d: Path, c, tag: str = ""):
             """Fit and simulate one model (all data, or one group's) into folder d."""

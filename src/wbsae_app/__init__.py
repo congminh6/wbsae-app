@@ -1,5 +1,6 @@
 """wbsae-app: guided interface for unit-level small area estimation with wbsae."""
 __version__ = "0.10.3"
+APP_NAME = "Small Area Estimation Studio"
 
 
 def wbsae_origin() -> str:

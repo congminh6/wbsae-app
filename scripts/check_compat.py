@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OLD = ["pandas==1.5.3", "numpy==1.23.5", "scipy==1.10.1", "shiny==1.2.0", "pyyaml==6.0.1", "openpyxl==3.1.0",
-       "pyshp==3.1.6", "pytest"]
+       "pyshp==3.1.6", "statsmodels==0.14.0", "pytest"]
 
 
 def main() -> int:
