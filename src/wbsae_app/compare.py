@@ -49,7 +49,7 @@ def wquantile(x, w, q):
     x, w = x[ok], w[ok]
     if x.size == 0:
         return np.full(len(q), np.nan)
-    o = np.argsort(x)
+    o = np.lexsort((w, x))
     x, w = x[o], w[o]
     c = np.cumsum(w) / w.sum()
     return np.interp(q, c, x)
@@ -165,6 +165,13 @@ def compare(cfg, svy: pd.DataFrame, cen: pd.DataFrame, variables: List[str],
     """One row per variable (national), or per variable and domain when domain_level is given."""
     ws_all, wc_all = _w(svy, cfg.survey_weight), _w(cen, cfg.census_weight)
     area_s = clusters_of(cfg, svy)
+    if domain_level is not None:
+        ds = np.floor(svy[cfg.area].astype(float).to_numpy() / 10 ** domain_level)
+        dc = np.floor(cen[cfg.area].astype(float).to_numpy() / 10 ** domain_level)
+        survey_groups = pd.Series(ds).groupby(ds).indices
+        census_groups = pd.Series(dc).groupby(dc).indices
+        domains = [(d, idx, census_groups[d]) for d, idx in survey_groups.items()
+                   if np.isfinite(d) and d in census_groups and len(idx) >= 2 and len(census_groups[d]) >= 2]
     rows = []
     for v in variables:
         if v not in svy.columns or v not in cen.columns:
@@ -174,14 +181,9 @@ def compare(cfg, svy: pd.DataFrame, cen: pd.DataFrame, variables: List[str],
         if domain_level is None:
             rows.append({"variable": v, "domain": "All", **compare_one(xs, ws_all, xc, wc_all, area_s, k)})
             continue
-        ds = np.floor(svy[cfg.area].astype(float).to_numpy() / 10 ** domain_level)
-        dc = np.floor(cen[cfg.area].astype(float).to_numpy() / 10 ** domain_level)
-        for d in np.unique(ds[np.isfinite(ds)]):
-            ms, mc = ds == d, dc == d
-            if ms.sum() < 2 or mc.sum() < 2:
-                continue
-            rows.append({"variable": v, "domain": int(d), "n_survey": int(ms.sum()),
-                         **compare_one(xs[ms], ws_all[ms], xc[mc], wc_all[mc], area_s[ms], k,
+        for d, si, ci in domains:
+            rows.append({"variable": v, "domain": int(d), "n_survey": len(si),
+                         **compare_one(xs[si], ws_all[si], xc[ci], wc_all[ci], area_s[si], k,
                                                                      national=False)})
     return pd.DataFrame(rows)
 

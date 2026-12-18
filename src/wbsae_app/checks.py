@@ -139,7 +139,7 @@ def qq_svg(x, title: str) -> str:
 
 # ---------------------------------------------------------------- weighted helpers
 def wquantiles(x, w, qs):
-    o = np.argsort(x)
+    o = np.lexsort((w, x))
     x, w = x[o], w[o]
     c = np.cumsum(w) / w.sum()
     return np.interp(np.asarray(qs, float), c, x)

@@ -60,7 +60,8 @@ def area_means(cfg, cen: pd.DataFrame, level: int = None) -> Dict[str, pd.Series
 def prepare(cfg, svy: pd.DataFrame, cen: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Survey and census with the variables the app builds (copies; the inputs are not changed)."""
     from .areas import with_area
-    svy, cen = with_area(cfg, svy.copy(), "survey"), with_area(cfg, cen.copy(), "census")
+    svy = with_area(cfg, svy, "survey").copy()
+    cen = with_area(cfg, cen, "census").copy()
     if census_pw(cfg) == PW:
         base = cen[cfg.hhsize].astype(float) if cfg.census_rows == "household" else 1.0
         fac = cen[cfg.census_weight].astype(float) if cfg.census_weight else 1.0

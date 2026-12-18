@@ -76,7 +76,7 @@ def with_area(cfg, df: pd.DataFrame, side: str) -> pd.DataFrame:
 def crosswalk_map(cfg) -> pd.Series:
     """{survey code: census code} from the crosswalk file."""
     from .data import read_table
-    cw = read_table(cfg.crosswalk_path)
+    cw = read_table(cfg.crosswalk_path, cache=False)
     for c in (cfg.crosswalk_from, cfg.crosswalk_to):
         if not c or c not in cw:
             raise KeyError(f"crosswalk: column '{c}' not found in {cfg.crosswalk_path}")

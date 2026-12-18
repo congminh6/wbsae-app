@@ -10,7 +10,11 @@ SUPPORTED = (".csv", ".dta", ".parquet")
 _CACHE: Dict[Tuple[str, float, int], pd.DataFrame] = {}
 
 
-def read_table(path) -> pd.DataFrame:
+def clear_cache() -> None:
+    _CACHE.clear()
+
+
+def read_table(path, *, cache: bool = True) -> pd.DataFrame:
     p = Path(str(path).strip().strip('"'))
     if not p.is_file():
         raise FileNotFoundError(f"file not found: {p}")
@@ -19,7 +23,7 @@ def read_table(path) -> pd.DataFrame:
         raise ValueError(f"{p.name}: unsupported format {ext or '(none)'}; use {', '.join(SUPPORTED)}")
     st = p.stat()
     key = (str(p.resolve()), st.st_mtime, st.st_size)
-    if key not in _CACHE:
+    if not cache or key not in _CACHE:
         if ext == ".csv":
             df = pd.read_csv(p)
         elif ext == ".dta":
@@ -29,6 +33,8 @@ def read_table(path) -> pd.DataFrame:
                 df = pd.read_parquet(p)
             except ImportError as e:  # pyarrow is optional
                 raise ImportError("reading .parquet needs pyarrow: install wbsae-app[parquet]") from e
+        if not cache:
+            return df
         for k in [k for k in _CACHE if k[0] == key[0]]:   # older version of the same file
             del _CACHE[k]
         while len(_CACHE) >= 2:                              # survey + census of one run

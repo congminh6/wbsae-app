@@ -50,6 +50,30 @@ def test_build_equals_original_code(split):
     assert not [i for i in check(cfg) if i.level == ERROR]
 
 
+def test_crosswalk_does_not_evict_survey_and_census(tmp_path, monkeypatch):
+    from wbsae_app import data
+
+    data._CACHE.clear()
+    for name in ("survey", "census", "crosswalk"):
+        pd.DataFrame({"old": [1], "new": [2]}).to_csv(tmp_path / f"{name}.csv", index=False)
+    cfg = RunConfig(crosswalk_path=str(tmp_path / "crosswalk.csv"), crosswalk_from="old", crosswalk_to="new")
+    calls = []
+    original = pd.read_csv
+
+    def read_csv(path, *args, **kwargs):
+        calls.append(Path(path).name)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(pd, "read_csv", read_csv)
+    for _ in range(2):
+        data.read_table(tmp_path / "survey.csv")
+        data.read_table(tmp_path / "census.csv")
+        areas.crosswalk_map(cfg)
+    assert calls.count("survey.csv") == calls.count("census.csv") == 1
+    assert calls.count("crosswalk.csv") == 2
+    data._CACHE.clear()
+
+
 def test_build_problems_are_errors(split):
     cfg, _ = split
     bad = RunConfig.from_dict({**cfg.to_dict(), "area_build": {**cfg.area_build, "parts": [
