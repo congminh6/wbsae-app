@@ -40,6 +40,14 @@ the Stata `sae` package must be checked separately in Stata.
 3. Go through the steps: input data, map variables, model, indicators, then **Check data readiness**
    and **Run model**.
 
+For an in-app tutorial, choose **Start guided Albania example**. The pointing tour highlights controls
+and explains what they do; choose a stage in the tour or when restarting it. Use Back and Next
+to navigate, and **Find control** to return to the highlighted control after moving away. Operate the
+controls yourself. Close the tour at any time or restart it with **Start pointing tour**. The tour uses
+Tabs mode to point to section buttons and restores the previous layout when it closes unless you change
+the layout yourself. Turn section guidance off using **Show Albania walkthrough guidance**. The example
+uses simulated households; file fields still show local paths.
+
 Selections stay in place as you move between steps. Use **Save settings** to download them for a
 later session; every run also saves its settings.
 

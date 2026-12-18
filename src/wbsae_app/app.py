@@ -51,6 +51,60 @@ IDS = ["start"] + [s for s, _, _ in STEPS]
 NONE = ""
 LOCAL = os.environ.get("WBSAE_APP_LOCAL") == "1"   # set by the launcher: the app runs on this computer
 
+WALKTHROUGH = {
+    "Files": ("The Albania example uses simulated households and real municipal boundaries. "
+              "Review the preloaded files and household row type; click Read the files if needed.",
+              "Both survey and census should show their row counts."),
+    "Area code": ("Review the preloaded area code and level names. These connect the survey, census and map.",
+                  "Check the area-code summary and any unmatched codes before continuing."),
+    "Variables": ("Review welfare, weights, household size and the boundary identifier. "
+                  "The example's welfare variable is already in logs.",
+                  "Required variables should be selected for both files."),
+    "Area codes": ("Compare survey and census coverage at each area level.",
+                   "The census can contain areas not sampled in the survey."),
+    "Model groups": ("The example uses a national model. Separate models are optional.",
+                     "Leave the existing settings unchanged for this walkthrough."),
+    "Covariates": ("Review the selected covariates and any census area means.",
+                   "Covariates should be defined consistently in both files."),
+    "Compare survey and census": ("Click Compare covariates and review the flagged differences.",
+                                  "Investigate important discrepancies rather than automatically dropping variables."),
+    "Model settings": ("Review the method and welfare transformation. Keep the example's settings for this walkthrough.",
+                       "The welfare-in-logs setting and model transformation are separate choices."),
+    "Model check": ("Click Fit model and review coefficients and diagnostics. Covariate selection and stability "
+                    "checks are optional and can take longer.",
+                    "Refit after changing model settings; inspect any error shown before continuing."),
+    "Assumption checks": ("Click Run the checks to review normality, prediction and twentile diagnostics.",
+                          "Review the figures and caveats; comparison of transformations is optional."),
+    "Indicators and replications": ("Review the poverty line, indicators, aggregation levels and replications. "
+                                    "For a quick practice run, reduce Monte Carlo and bootstrap replications to 10.",
+                                    "Practice estimates are not suitable for reporting; use more replications "
+                                    "for a final analysis."),
+    "Optional: benchmarking and profiles": ("Review these optional settings, or leave them off for the example.",
+                                           "Profiles and saved draws can increase runtime and disk use."),
+    "Summary and readiness": ("Review the configuration and click Check data readiness.",
+                              "Resolve blocking errors and review warnings before running."),
+    "Readiness details": ("Inspect the readiness results for errors and warnings.",
+                          "After changing settings, run the readiness check again."),
+    "Scripts": ("Optionally open the generated Python, R or Stata script for review.",
+                "The run uses the saved model settings, not an unapplied selection."),
+    "OLS model": ("Review the fitted OLS model when available.", "Use the other result tabs to inspect the run."),
+    "GLS model": ("Review the fitted GLS model when available.", "The reported output depends on the method."),
+    "Alpha model": ("Review the alpha model when available.", "Not every method reports a separate alpha model."),
+    "Survey vs model": ("Compare estimates where the survey is representative.",
+                        "Review survey intervals and substantial differences."),
+    "Chart": ("Choose an indicator and area level, then review the chart and estimates.",
+              "Interpret estimates together with their uncertainty."),
+    "Map": ("Choose an indicator, level and map measure.", "Check the legend and areas not covered by the survey."),
+    "Direct vs model": ("Compare direct survey and model estimates.",
+                        "Direct estimates can be imprecise at fine levels."),
+    "Poverty profile": ("Review profiles if they were requested before the run.",
+                        "If no profile was requested, this section may be empty."),
+    "Compare runs": ("Optionally compare this run with another completed run.",
+                     "Differences do not by themselves establish statistical significance."),
+    "Table and downloads": ("Review the estimate table or download the workbook and scripts.",
+                            "The final HTML and Word reports are at the top of Results."),
+}
+
 
 def nav(step: str):
     i = IDS.index(step)
@@ -59,9 +113,27 @@ def nav(step: str):
     return ui.div(back, nxt, class_="wb-nav")
 
 
+def walkthrough_stage_select(id_: str, label: str):
+    return ui.div(ui.tags.label(label, **{"for": id_}),
+                  ui.tags.select(*[ui.tags.option(f"{i}. {title}", value=step)
+                                   for i, (step, title, _) in enumerate(STEPS, 1)],
+                                 id=id_, class_="form-select form-select-sm"),
+                  class_="wb-tour-stage")
+
+
 def part(title: str):
     """Marks the start of a part of a step: shown as a sub-tab or as a section of one long page."""
-    return ui.div(class_="wb-part-mark", **{"data-part": title})
+    tip = WALKTHROUGH.get(title)
+    return ui.TagList(ui.div(class_="wb-part-mark", **{"data-part": title}),
+                      walkthrough_tip(*tip) if tip else None)
+
+
+def walkthrough_tip(action: str, expected: str):
+    return ui.panel_conditional(
+        "input.walkthrough_enabled",
+        ui.div(ui.tags.b("Albania walkthrough"), ui.p(action),
+               ui.p(ui.tags.b("Check: "), expected), class_="wb-walkthrough"),
+    )
 
 
 STAGE_ALIASES = {"means": "data", "model_settings": "model", "sim_options": "simulation",
@@ -133,7 +205,16 @@ def step_panel(step: str, *content):
     _, title, sub = STEPS[i - 1]
     head = ui.div(ui.div(str(i), class_="n"),
                   ui.div(ui.h5(f"Step {i} – {title}"), ui.p(sub)), class_="wb-stephead")
-    return ui.nav_panel(title, ui.div(head, ui.output_ui(f"todo_{step}"), *content, nav(step), class_="wb-card"),
+    tips = {
+        "run": ("Click Run model and wait for completion. Open the run log if it fails.",
+                "A successful run shows See the results. Earlier results may remain visible until a new run completes."),
+        "results": ("After the run completes, download the final report at the top of this page. "
+                    "Explore the model, comparison, chart, map and table sections below.",
+                    "The HTML report contains figures; the Word report refers to figures separately. "
+                    "If a report is missing, check the run log."),
+    }
+    tip = walkthrough_tip(*tips[step]) if step in tips else None
+    return ui.nav_panel(title, ui.div(head, tip, ui.output_ui(f"todo_{step}"), *content, nav(step), class_="wb-card"),
                         value=step)
 
 
@@ -156,7 +237,11 @@ def front_page():
                                                    "and household survey"),
                       style="display:flex;gap:.6rem;margin-top:1rem"),
                ui.p("Seven guided steps. Settings are saved with every run.",
-                    style="font-size:.8rem;margin-top:.6rem")),
+                    style="font-size:.8rem;margin-top:.6rem"),
+               ui.input_action_button("walkthrough_start", "Start guided Albania example",
+                                      class_="btn-ghost"),
+               ui.p("Load the example and explore its controls, with the option to jump to any stage.",
+                    style="font-size:.8rem;margin-top:.4rem")),
         ui.div(hero_svg()),
         ui.div(ui.div(ui.tags.b("Estimate"), ui.span("CensusEB, EB and ELL with bootstrap MSE, at every level of the area code.")),
                ui.div(ui.tags.b("Reproduce"), ui.span("Each run saves its settings and the same run as Python, R and Stata scripts.")),
@@ -224,6 +309,33 @@ app_ui = ui.page_fluid(
                   guides_menu(), notes_menu(),
                   style="display:flex;gap:.4rem"), class_="wb-top"),
     ui.div(
+        ui.panel_conditional("input.wizard !== 'start'",
+            ui.div(walkthrough_stage_select("wb-tour-stage", "Walkthrough starting stage"),
+                   ui.input_checkbox("walkthrough_enabled", "Show Albania walkthrough guidance", value=False),
+                   ui.panel_conditional("input.walkthrough_enabled",
+                       ui.div(ui.tags.button("Start pointing tour", type="button",
+                                             class_="btn btn-sm btn-outline-primary", onclick="wbTourStart()"),
+                              ui.span(" Uses the current settings; the tour will not run the model for you.",
+                                      class_="text-muted", style="font-size:.8rem;margin-left:.4rem"))),
+                   id="wb-walkthrough-controls", class_="wb-walkthrough-toggle", style="display:none")),
+        ui.div(
+            ui.div(ui.span(id="wb-tour-progress"),
+                   ui.tags.button("Close", type="button", id="wb-tour-close",
+                                  class_="btn btn-sm btn-outline-secondary"),
+                   class_="wb-tour-header"),
+            walkthrough_stage_select("wb-tour-jump", "Jump to stage"),
+            ui.tags.h2(id="wb-tour-title"),
+            ui.p(id="wb-tour-description"),
+            ui.p(id="wb-tour-status", role="status"),
+            ui.div(ui.tags.button("Back", type="button", id="wb-tour-back", class_="btn btn-sm btn-outline-primary"),
+                   ui.tags.button("Find control", type="button", id="wb-tour-show",
+                                  title="Return to the highlighted control if you moved away.",
+                                  class_="btn btn-sm btn-outline-primary"),
+                   ui.tags.button("Next", type="button", id="wb-tour-next", class_="btn btn-sm btn-primary"),
+                   class_="wb-tour-actions"),
+            id="wb-tour", class_="wb-tour", role="dialog", **{"aria-labelledby": "wb-tour-title"},
+            style="display:none"),
+        ui.div(id="wb-tour-arrow", class_="wb-tour-arrow", style="display:none", **{"aria-hidden": "true"}),
         ui.panel_conditional(
             "input.wizard !== 'start'",
             ui.div(ui.h4("Configure your model run"),
@@ -691,7 +803,7 @@ app_ui = ui.page_fluid(
                                        ui.output_code("run_log"))),
             step_panel("results",
                        ui.output_ui("results_head"),
-                       ui.output_ui("results_report"),
+                       ui.div(ui.output_ui("results_report"), id="report_area"),
                        ui.layout_columns(ui.input_select("res_ind", "Indicator", {}),
                                          ui.input_select("res_level", "Level", {}, width="100%"), col_widths=(6, 5)),
                        part("OLS model"),
@@ -1638,12 +1750,27 @@ def server(input, output, session):
         ui.notification_show(f"Albania example: real boundaries, simulated households. Files in {path.parent}",
                              type="message", duration=8)
 
-    def load_file(path):
+    @reactive.effect
+    @reactive.event(input.walkthrough_start)
+    async def _walkthrough():
+        from .examples import open_example
         try:
-            apply_config(RunConfig.load(path), goto_step="review")
-            ui.notification_show("Settings loaded. Read the summary, then check data readiness.", type="message")
+            path = open_example("albania", runner.runs_root().parent / "examples")
+        except (OSError, KeyError, ValueError) as e:
+            ui.notification_show(f"Could not open the Albania example: {e}", type="error", duration=10)
+            return
+        if load_file(path, goto_step="data"):
+            ui.update_checkbox("walkthrough_enabled", value=True)
+            await session.send_custom_message("wb-walkthrough-start", {})
+
+    def load_file(path, goto_step="review"):
+        try:
+            apply_config(RunConfig.load(path), goto_step=goto_step)
+            ui.notification_show("Settings loaded. Review them and check data readiness before running.", type="message")
+            return True
         except Exception as e:  # noqa: BLE001
             ui.notification_show(f"Could not load settings: {e}", type="error", duration=10)
+            return False
 
     @reactive.effect
     @reactive.event(input.load_recent)

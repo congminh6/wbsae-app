@@ -35,6 +35,24 @@ body{{background:var(--bg);font-family:"Segoe UI",Inter,system-ui,-apple-system,
 .wb-stephead .n{{width:2rem;height:2rem;border-radius:50%;background:var(--navy2);color:#fff;display:flex;
   align-items:center;justify-content:center;font-weight:600;flex:none}}
 .wb-stephead h5{{margin:0;font-weight:600}} .wb-stephead p{{margin:0;color:var(--muted);font-size:.88rem}}
+.wb-walkthrough-toggle{{margin:.2rem 0 .5rem;font-size:.85rem}}
+.wb-tour-stage{{max-width:22rem;margin:.35rem 0;font-size:.8rem}}
+.wb-tour-stage label{{font-weight:600;display:block;margin-bottom:.2rem}}
+.wb-walkthrough{{background:#eef4fb;border:1px solid #cfe0f3;border-left:4px solid var(--navy2);
+  border-radius:.4rem;padding:.7rem .9rem;margin:.5rem 0 1rem;font-size:.86rem;color:#284a75}}
+.wb-walkthrough p{{margin:.25rem 0 0}}
+.wb-tour-highlight{{outline:4px solid #e89700!important;outline-offset:4px;scroll-margin:9rem}}
+.wb-tour{{position:fixed;z-index:1100;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 24px);
+  overflow:auto;background:#fff;border:2px solid #123a7a;border-radius:.65rem;padding:1rem;
+  box-shadow:0 8px 30px rgba(11,35,80,.28);font-size:.88rem}}
+.wb-tour-header,.wb-tour-actions{{display:flex;justify-content:space-between;align-items:center;gap:.5rem}}
+.wb-tour-header span{{font-weight:600;color:#52637d;font-size:.78rem}}
+.wb-tour h2{{font-size:1.05rem;font-weight:700;color:var(--navy);margin:.65rem 0 .35rem}}
+.wb-tour p{{margin:.35rem 0 .65rem}} #wb-tour-status{{color:#8a6100;font-size:.8rem}}
+.wb-tour-arrow{{position:fixed;z-index:1101;pointer-events:none;width:0;height:0;
+  border-left:9px solid transparent;border-right:9px solid transparent}}
+.wb-tour-arrow.up{{border-bottom:10px solid var(--navy2)}}
+.wb-tour-arrow.down{{border-top:10px solid var(--navy2)}}
 .wb-sec{{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;
   margin:.4rem 0 .5rem}}
 .wb-note{{border-radius:.4rem;padding:.55rem .85rem;margin:.5rem 0 .9rem;font-size:.88rem;border:1px solid}}
@@ -229,6 +247,218 @@ Shiny.addCustomMessageHandler('wb-stepper', function(m){
     b.classList.remove('done','todo','current'); const t = (cls || '').split(' ').filter(Boolean); if (t.length) b.classList.add(...t);
   }
 });
+
+// The tour navigates between existing panels, but never activates analysis or run controls.
+(function () {
+  const steps = [
+    ['data', 'go_data', 'Input data', 'The numbered buttons move between the seven stages. Start here to review the example files.'],
+    ['data', 'survey_path', 'Survey file', 'The survey contains observed household welfare and characteristics. The example is already loaded.'],
+    ['data', 'census_path', 'Census file', 'The census supplies characteristics for the population to be estimated. The example census contains simulated households.'],
+    ['data', 'census_rows', 'What is a census row?', 'Choose household or person. Household size is used to count people only for household rows.'],
+    ['data', 'read_files', 'Read the files', 'Click this to read the selected files and populate variable choices. Check the row counts above it.'],
+    ['data', 'section:Area code', 'Area code section', 'Select this section to configure how places in the survey and census are linked.'],
+    ['data', 'area_mode', 'Area codes', 'The area code links the survey, census and map. Choose an existing code or build one from administrative parts.'],
+    ['data', 'area', 'Matching area code', 'HID is the example code. The levels below explain how its digits identify municipalities and counties.'],
+    ['data', 'go_vars', 'Map variables', 'This button opens the next stage, where survey and census columns are assigned their roles.'],
+    ['vars', 'section:Variables', 'Variables section', 'This section assigns roles to columns from the survey and census.'],
+    ['vars', 'welfare', 'Welfare variable', 'Choose per-person welfare from the survey. The example uses lnpcexp, which is already in logs.'],
+    ['vars', 'welfare_log', 'Already in logs', 'Tick this only when the input welfare variable is already logged. This is separate from the model transformation.'],
+    ['vars', 'survey_weight', 'Survey weights', 'Sampling weights describe how many households each survey observation represents.'],
+    ['vars', 'uniqid', 'Census household ID', 'Choose a unique identifier for census rows so the simulation can distinguish households.'],
+    ['vars', 'area_means', 'Area means', 'Optional census averages describe local conditions and can be added to the model as covariates.'],
+    ['vars', 'covariates', 'Covariates', 'These predictors should measure the same thing in the survey and census. The example already has a selection.'],
+    ['vars', 'section:Compare survey and census', 'Comparison section', 'Open this section to check whether the survey and census covariates are comparable.'],
+    ['vars', 'cmp_btn', 'Compare survey and census', 'Click Compare covariates to check distributions and flagged differences. Review important discrepancies.'],
+    ['vars', 'go_model', 'Model', 'Move to the model stage to choose a method and inspect the fitted model.'],
+    ['model', 'section:Model settings', 'Model settings section', 'This section controls the estimation method and welfare transformation.'],
+    ['model', 'method', 'Estimation method', 'Choose the SAE method. The example uses CensusEB with Henderson III fitting.'],
+    ['model', 'transform', 'Model transformation', 'This transforms the welfare input for modeling; it is not the same as marking already logged welfare.'],
+    ['model', 'section:Model check', 'Model check section', 'Open this section to fit and inspect the survey model before simulation.'],
+    ['model', 'fit_btn', 'Fit model', 'Click Fit model to review coefficients, diagnostics and warnings before running the full simulation.'],
+    ['model', 'select_btn', 'Select covariates', 'Optional selection proposes variables. Review the result and apply it explicitly if appropriate.'],
+    ['model', 'section:Assumption checks', 'Assumption checks section', 'This section contains the Lao-style diagnostics for the fitted model.'],
+    ['model', 'lao_btn', 'Assumption checks', 'Click Run the checks to examine normality, survey-versus-census predictions and twentile performance.'],
+    ['model', 'go_sim', 'Indicators and simulation', 'Here you choose poverty measures, levels and simulation settings.'],
+    ['sim', 'indicators', 'Indicators', 'Select measures such as poverty headcount and poverty gap. The example already selects indicators.'],
+    ['sim', 'plines', 'Poverty line', 'The line is the welfare threshold for poverty, in the same units as welfare in levels.'],
+    ['sim', 'aggids', 'Aggregation levels', 'Digits dropped from the area code determine the geographic levels in the output.'],
+    ['sim', 'mcrep', 'Monte Carlo replications', 'These draws determine the simulated point estimates. Ten is useful for practice, not final reporting.'],
+    ['sim', 'bsrep', 'Bootstrap replications', 'Bootstrap repetitions estimate uncertainty. Use more for final reporting; increasing them takes longer.'],
+    ['sim', 'go_review', 'Review and check', 'Review settings and validate the data before starting a run.'],
+    ['review', 'section:Summary and readiness', 'Readiness section', 'The summary and readiness section is the last check before running.'],
+    ['review', 'check_btn', 'Check data readiness', 'Click this to check files, variables and settings. Fix blocking errors and review warnings.'],
+    ['review', 'section:Readiness details', 'Readiness details section', 'Open this section to inspect the individual errors and warnings.'],
+    ['review', 'readiness_table', 'Readiness details', 'This table lists errors, warnings and where to address them. Check again after changing settings.'],
+    ['review', 'go_run', 'Run', 'After readiness passes for the current settings, go to the run page.'],
+    ['run', 'run_btn', 'Run model', 'Click Run model yourself. The work runs in the background; wait for success or inspect the log if it fails.'],
+    ['run', 'go_results', 'Results', 'Once the run has completed, open Results. Earlier results can remain visible until the new run finishes.'],
+    ['results', 'report_area', 'Final report', 'After a successful run, download the HTML or Word report here. HTML embeds figures; Word refers to figures separately.'],
+    ['results', 'res_ind', 'Result indicator', 'Choose the indicator to display in the charts, maps and tables.'],
+    ['results', 'res_level', 'Result level', 'Choose the geographic level at which to review estimates and uncertainty.'],
+    ['results', 'section:Map', 'Map section', 'Open the map section to explore estimates and their precision geographically.'],
+    ['results', 'section:Table and downloads', 'Table and downloads section', 'This section contains estimate tables and downloadable output files.'],
+    ['results', 'dl_full', 'Workbook and downloads', 'The Table and downloads section contains the full workbook, estimates and scripts.']
+  ];
+  let index = 0, sequence = 0, target = null, previousLayout = null, layoutChanged = false;
+  const panel = () => document.getElementById('wb-tour');
+  const visible = el => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  function clearTarget() {
+    if (target) target.classList.remove('wb-tour-highlight');
+    target = null;
+  }
+  function place() {
+    const box = panel(), arrow = document.getElementById('wb-tour-arrow');
+    if (!box || box.style.display === 'none') return;
+    if (!visible(target)) {
+      arrow.style.display = 'none';
+      box.style.top = '12px'; box.style.left = Math.max(12, window.innerWidth - box.offsetWidth - 12) + 'px';
+      return;
+    }
+    const r = target.getBoundingClientRect(), h = box.offsetHeight, w = box.offsetWidth;
+    const below = r.bottom + 12, above = r.top - h - 12;
+    const top = below + h <= window.innerHeight - 12 ? below : (above >= 12 ? above : 12);
+    const left = Math.max(12, Math.min(r.left, window.innerWidth - w - 12));
+    box.style.top = Math.max(12, top) + 'px';
+    box.style.left = left + 'px';
+    if (top === below || top === above) {
+      arrow.className = 'wb-tour-arrow ' + (top === below ? 'up' : 'down');
+      arrow.style.left = Math.max(left + 12, Math.min(r.left + r.width / 2 - 9, left + w - 30)) + 'px';
+      arrow.style.top = (top === below ? top - 10 : top + h) + 'px';
+      arrow.style.display = 'block';
+    } else arrow.style.display = 'none';
+  }
+  async function show() {
+    const serial = ++sequence, item = steps[index], box = panel();
+    clearTarget();
+    box.style.display = 'block';
+    document.getElementById('wb-tour-progress').textContent = 'Walkthrough ' + (index + 1) + ' of ' + steps.length;
+    document.getElementById('wb-tour-title').textContent = item[2];
+    document.getElementById('wb-tour-description').textContent = item[3];
+    document.getElementById('wb-tour-stage').value = item[0];
+    document.getElementById('wb-tour-jump').value = item[0];
+    const status = document.getElementById('wb-tour-status');
+    status.textContent = 'Finding the control...';
+    document.getElementById('wb-tour-back').disabled = index === 0;
+    document.getElementById('wb-tour-next').textContent = index === steps.length - 1 ? 'Finish' : 'Next';
+    place();
+    const nav = document.getElementById('go_' + item[0]);
+    if (nav && !nav.classList.contains('current')) nav.click();
+    for (let i = 0; i < 100 && nav && !nav.classList.contains('current'); i++) {
+      await wait(100);
+      if (serial !== sequence) return;
+    }
+    const node = item[1].startsWith('section:')
+      ? Array.from(document.querySelectorAll('.wb-subtabs button'))
+          .find(b => visible(b) && b.textContent === item[1].slice(8))
+      : document.getElementById(item[1]);
+    if (node) {
+      const part = node.closest('.wb-part');
+      if (part && !visible(part)) {
+        const bar = part.parentElement.querySelector('.wb-subtabs');
+        const tab = bar && Array.from(bar.querySelectorAll('button')).find(b => b.textContent === part.dataset.title);
+        if (tab) tab.click();
+      }
+      const candidate = node.closest('.form-group') || node.closest('.checkbox') || node;
+      for (let i = 0; i < 50 && !visible(candidate); i++) {
+        await wait(100);
+        if (serial !== sequence) return;
+      }
+      if (visible(candidate)) {
+        target = candidate;
+        target.classList.add('wb-tour-highlight');
+        target.scrollIntoView({block: 'center', inline: 'nearest'});
+        status.textContent = 'Highlighted on the page. Use the control yourself, then choose Next.';
+        place();
+        return;
+      }
+    }
+    status.textContent = item[1].startsWith('section:')
+      ? 'This section button needs Tabs mode. Select Tabs, then choose Find control.'
+      : 'This control is not available in the current settings. Use Back or Next to continue.';
+    place();
+  }
+  function close() {
+    ++sequence;
+    clearTarget();
+    panel().style.display = 'none';
+    document.getElementById('wb-tour-arrow').style.display = 'none';
+    if (previousLayout && !layoutChanged) window.wbSetLayout(previousLayout);
+    previousLayout = null;
+  }
+  function jumpTo(stage) {
+    const selected = steps.findIndex(item => item[0] === stage);
+    if (selected < 0) {
+      document.getElementById('wb-tour-status').textContent = 'This walkthrough stage is not available.';
+      return;
+    }
+    index = selected;
+    show();
+  }
+  window.wbTourStart = function () {
+    if (previousLayout === null) {
+      const active = document.querySelector('.wb-layout [data-layout].active');
+      previousLayout = active ? active.dataset.layout : 'long';
+      layoutChanged = false;
+      window.wbSetLayout('tabs');
+    }
+    jumpTo(document.getElementById('wb-tour-stage').value);
+  };
+  Shiny.addCustomMessageHandler('wb-walkthrough-start', function (message) {
+    document.getElementById('wb-walkthrough-controls').style.display = '';
+    window.wbTourStart();
+  });
+  $(function () {
+    document.getElementById('wb-tour-close').addEventListener('click', close);
+    document.getElementById('wb-tour-back').addEventListener('click', function () {
+      if (index > 0) { index--; show(); }
+    });
+    document.getElementById('wb-tour-show').addEventListener('click', show);
+    document.getElementById('wb-tour-jump').addEventListener('change', function (e) { jumpTo(e.target.value); });
+    document.getElementById('wb-tour-stage').addEventListener('change', function (e) {
+      if (panel().style.display !== 'none') jumpTo(e.target.value);
+    });
+    document.getElementById('wb-tour-next').addEventListener('click', function () {
+      if (index === steps.length - 1) close();
+      else { index++; show(); }
+    });
+    document.getElementById('walkthrough_enabled').addEventListener('change', function (e) {
+      if (!e.target.checked) close();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && panel().style.display !== 'none') close();
+    });
+    $(document).on('shiny:inputchanged', function (e) {
+      if (e.name === 'wizard' && e.value === 'start') {
+        if (panel().style.display !== 'none') close();
+        document.getElementById('wb-walkthrough-controls').style.display = 'none';
+        const enabled = document.getElementById('walkthrough_enabled');
+        if (enabled.checked) {
+          enabled.checked = false;
+          $(enabled).trigger('change');
+        }
+      }
+    });
+    document.addEventListener('click', function (e) {
+      if (previousLayout !== null && e.target.closest('.wb-layout [data-layout]')) layoutChanged = true;
+      if (!target || !e.target.closest('.wb-steps button, .wb-subtabs button, .wb-nav button, .wb-layout button')) return;
+      setTimeout(function () {
+        if (target && !visible(target) && panel().style.display !== 'none') {
+          document.getElementById('wb-tour-status').textContent =
+            'The control is on another section. Choose Find control to return to it.';
+          place();
+        }
+      }, 500);
+    });
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, {passive: true});
+  });
+})();
 """
 
 
