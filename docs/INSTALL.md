@@ -21,7 +21,7 @@ The window says what went wrong; `startup_setup.log` in the app folder has the d
 | could not install uv | Your computer blocks downloads from astral.sh. Use an existing approved Python 3.10+ or install Python 3.10+ from python.org, then start again (the launcher can get uv through it), or ask IT to install uv. If uv is elsewhere, set `WBSAE_UV` to the full path of `uv.exe`. |
 | certificate check / blocked download | The network inspects or blocks secure downloads. Try another network or off VPN, or ask IT to allow `pypi.org`, `files.pythonhosted.org` and `github.com`. The launcher already uses the Windows certificate store. |
 | Python could not be downloaded | Install Python 3.10 or newer from an approved source, python.org or Anaconda and start again: the launcher uses the Python already on your computer. |
-| a file is locked | Close other wbsae app windows; if it repeats, restart the computer. |
+| a file is locked | Close other Small Area Estimation Studio windows; if it repeats, restart the computer. |
 | no connection | The first start needs internet; later starts do not. |
 | files are missing | Download the whole zip again and unzip all of it (do not run it from inside the zip). |
 

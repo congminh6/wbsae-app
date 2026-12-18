@@ -1,8 +1,9 @@
 #!/bin/bash
-# wbsae app - one-click start (macOS / Linux). Keep this window open while you use the app.
+# Small Area Estimation Studio - one-click start (macOS / Linux). Keep this window open while you use the app.
 cd "$(dirname "$0")/.." || exit 1
 LOG="$PWD/startup_setup.log"
-echo "wbsae app setup $(date)" > "$LOG"
+printf '\033]0;Small Area Estimation Studio\007'
+echo "Small Area Estimation Studio setup $(date)" > "$LOG"
 # company networks that inspect HTTPS need the system certificate store
 export UV_SYSTEM_CERTS=1 UV_NATIVE_TLS=1
 # keep the Python environment out of synced folders (iCloud, OneDrive, Dropbox)

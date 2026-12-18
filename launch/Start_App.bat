@@ -1,19 +1,19 @@
 @echo off
 setlocal
 REM ============================================================
-REM  wbsae app - one-click start (Windows)
+REM  Small Area Estimation Studio - one-click start (Windows)
 REM  Double-click. Your browser opens with the app.
 REM  Keep this window open while you use the app; close it to stop.
 REM  First start: downloads Python and the packages (a few minutes).
 REM ============================================================
-title wbsae app
+title Small Area Estimation Studio
 cd /d "%~dp0.." || (echo ERROR: cannot open the app folder. & pause & exit /b 1)
 if not exist "pyproject.toml" (
   echo ERROR: keep the launch folder inside the complete app folder.
   pause & exit /b 1
 )
 set "LOG=%CD%\startup_setup.log"
-echo wbsae app setup %DATE% %TIME% > "%LOG%"
+echo Small Area Estimation Studio setup %DATE% %TIME% > "%LOG%"
 
 REM Company networks that inspect HTTPS need the Windows certificate store.
 set "UV_SYSTEM_CERTS=1"
@@ -90,7 +90,7 @@ echo ERROR: setup did not finish. What the log says:
 set "HINT="
 findstr /i /c:"certificate" /c:"UnknownIssuer" /c:"invalid peer" "%LOG%" >nul && set "HINT=1" && echo  - Secure downloads are blocked by the network's certificate check. Try another network or off VPN, or ask IT to allow pypi.org, files.pythonhosted.org and github.com.
 findstr /i /c:"python-build-standalone" /c:"No interpreter found" /c:"Failed to download Python" "%LOG%" >nul && set "HINT=1" && echo  - Python could not be downloaded. Install Python 3.10 or newer from an approved source or python.org, then start again: the app will use it.
-findstr /i /c:"os error 32" /c:"being used by another process" /c:"Access is denied" "%LOG%" >nul && set "HINT=1" && echo  - A file is locked. Close other wbsae app windows and try again. If it repeats, restart the computer.
+findstr /i /c:"os error 32" /c:"being used by another process" /c:"Access is denied" "%LOG%" >nul && set "HINT=1" && echo  - A file is locked. Close other Small Area Estimation Studio windows and try again. If it repeats, restart the computer.
 findstr /i /c:"dns error" /c:"timed out" /c:"Connection refused" /c:"error sending request" "%LOG%" >nul && set "HINT=1" && echo  - No connection to the internet. The first start needs internet; later starts do not.
 findstr /i /c:"403 Forbidden" /c:"407" /c:"not found in the package registry" /c:"Failed to fetch" "%LOG%" >nul && set "HINT=1" && echo  - The network blocked a download. Ask IT to allow pypi.org, files.pythonhosted.org and github.com, or try another network.
 findstr /i /c:"blocked by group policy" /c:"Application Control" /c:"os error 4551" /c:"os error 1260" /c:"has been blocked" "%LOG%" >nul && set "HINT=1" && echo  - This computer's policy blocks the Python that uv sets up. Use launch\Start_App_Python.bat instead with an existing approved Python.

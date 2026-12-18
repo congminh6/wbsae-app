@@ -1,20 +1,20 @@
 @echo off
 setlocal
 REM ============================================================
-REM  wbsae app - start with a Python already approved on this computer
+REM  Small Area Estimation Studio - start with a Python already approved on this computer
 REM  For computers whose policy (App Control, AppLocker) blocks Start_App.bat.
 REM  Needs Python 3.10 or newer from your system, an approved install, Anaconda or python.org.
 REM  Installs only Python packages, for your user account; no programs are downloaded.
 REM  Keep this window open while you use the app; close it to stop.
 REM ============================================================
-title wbsae app (approved Python)
+title Small Area Estimation Studio (approved Python)
 cd /d "%~dp0.." || (echo ERROR: cannot open the app folder. & pause & exit /b 1)
 if not exist "pyproject.toml" (
   echo ERROR: keep the launch folder inside the complete app folder.
   pause & exit /b 1
 )
 set "LOG=%CD%\startup_setup.log"
-echo wbsae app setup with approved Python %DATE% %TIME% > "%LOG%"
+echo Small Area Estimation Studio setup with approved Python %DATE% %TIME% > "%LOG%"
 
 REM ---- 1. find Python 3.10+ ----
 set "PY="
