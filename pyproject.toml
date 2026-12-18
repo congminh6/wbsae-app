@@ -9,6 +9,7 @@ description = "Guided interface for unit-level small area estimation of poverty 
 readme = "README.md"
 requires-python = ">=3.10"
 license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [{ name = "Minh Cong Nguyen" }]
 dependencies = [
   "wbsae==1.0.0",       # the estimation package: exact version, change on purpose only
