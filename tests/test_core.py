@@ -1118,3 +1118,14 @@ def test_requirements_txt_matches_pyproject():
     req = [ln.strip() for ln in (app / "launch" / "requirements.txt").read_text().splitlines()
            if ln.strip() and not ln.startswith("#")]
     assert sorted(deps) == sorted(req)
+
+
+def test_windows_launcher_jump_targets_exist():
+    """Every goto/call :label in the .bat launchers has its label (a missing one stops cmd with an error)."""
+    import re
+    from pathlib import Path
+    for bat in (Path(__file__).resolve().parents[1] / "launch").glob("*.bat"):
+        text = bat.read_text(encoding="utf-8")
+        labels = {m.lower() for m in re.findall(r"^:(\w+)", text, re.M)}
+        targets = {m.lower() for m in re.findall(r"\b(?:goto|call)\s+:(\w+)", text, re.I)} - {"eof"}
+        assert targets <= labels, f"{bat.name}: missing labels {sorted(targets - labels)}"

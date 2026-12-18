@@ -20,6 +20,8 @@ set "UV_SYSTEM_CERTS=1"
 set "UV_NATIVE_TLS=1"
 REM Keep the Python environment out of OneDrive and other synced folders.
 if not defined UV_PROJECT_ENVIRONMENT set "UV_PROJECT_ENVIRONMENT=%LOCALAPPDATA%\wbsae-app\env"
+REM Copy packages instead of hard-linking them: OneDrive and some managed laptops refuse hard links (os error 396).
+if not defined UV_LINK_MODE set "UV_LINK_MODE=copy"
 
 call :find_uv
 if not defined UV goto :no_uv
@@ -33,7 +35,7 @@ if errorlevel 1 (
   echo       Trying again with a Python already installed on this computer ...
   "%UV%" sync --frozen --python-preference only-system >> "%LOG%" 2>&1
 )
-if errorlevel 1 goto :policy_blocked
+if errorlevel 1 goto :setup_failed
 echo.
 
 call :use_source
@@ -84,6 +86,13 @@ echo  - If uv is installed somewhere else, set WBSAE_UV to the full path of uv.e
 echo  Details: startup_setup.log in the app folder.
 pause & exit /b 1
 
+:policy_blocked
+echo.
+echo This computer's security policy does not allow uv to run from your user folder.
+echo Use launch\Start_App_Python.bat instead: it works with Python 3.10 or newer from Software Center
+echo or Anaconda, and installs only Python packages. See docs\INSTALL.md.
+pause & exit /b 1
+
 :setup_failed
 echo.
 echo ERROR: setup did not finish. What the log says:
@@ -95,6 +104,7 @@ findstr /i /c:"dns error" /c:"timed out" /c:"Connection refused" /c:"error sendi
 findstr /i /c:"403 Forbidden" /c:"407" /c:"not found in the package registry" /c:"Failed to fetch" "%LOG%" >nul && set "HINT=1" && echo  - The network blocked a download. Ask IT to allow pypi.org, files.pythonhosted.org and github.com, or try another network.
 findstr /i /c:"blocked by group policy" /c:"Application Control" /c:"os error 4551" /c:"os error 1260" /c:"has been blocked" "%LOG%" >nul && set "HINT=1" && echo  - This computer's policy blocks the Python that uv sets up. Use launch\Start_App_Python.bat instead with an existing approved Python.
 findstr /i /c:"Distribution not found" "%LOG%" >nul && set "HINT=1" && echo  - Files are missing from the app folder. Download the complete app again and unzip all of it.
+findstr /i /c:"os error 396" /c:"incompatible hardlinks" /c:"failed to hardlink" "%LOG%" >nul && set "HINT=1" && echo  - Windows refused a file link in uv's cache. Run "uv cache clean" and start again, or use launch\Start_App_Python.bat.
 if not defined HINT echo  - Not a known problem. Please send startup_setup.log from the app folder.
 echo.
 echo Last lines of startup_setup.log:
