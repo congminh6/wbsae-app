@@ -123,7 +123,7 @@ def warnings(r: dict) -> List[str]:
     return w
 
 
-def select(cfg, svy: pd.DataFrame, method: str = "stepwise", pr: float = 5.0, vif: float = 5.0):
+def select(cfg, svy: pd.DataFrame, method: str = "sae_auto", pr: float = 5.0, vif: float = 5.0):
     """Select covariates with the Lao procedure, stepwise methods or vselect-style OLS subsets."""
     import wbsae
     from statsmodels.regression.linear_model import WLS

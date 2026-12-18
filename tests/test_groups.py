@@ -191,11 +191,12 @@ def test_report_rep_comparison_and_number_poor(base, tmp_path):
     cov = pd.read_excel(wb, "Covariates (all)")
     assert "pct_diff" in cov
     html = (rd / "report.html").read_text(encoding="utf-8")
-    for h in ("1. Summary", "2. Data", "3. Comparability", "4. Model", "5. Validation", "6. Results", "7. Appendix"):
+    for h in ("1. Summary", "2. Introduction", "3. Data", "4. Comparability", "5. Method", "6. Validation",
+              "7. Results", "8. Conclusions", "9. Limitations", "10. Appendices", "11. References"):
         assert h in html
     with zipfile.ZipFile(rd / "report.docx") as z:
         doc = z.read("word/document.xml").decode()
-    assert "5. Validation" in doc and "<w:tbl>" in doc
+    assert "6. Validation" in doc and "<w:tbl>" in doc
     assert est is not None
 
 

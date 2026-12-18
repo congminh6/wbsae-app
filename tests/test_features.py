@@ -224,9 +224,11 @@ def test_fit_model_diagnostics(demo):
 def test_select_covariates(demo):
     cfg = RunConfig.from_dict({**demo.to_dict(), "covariates": demo.covariates + ["water", "roof"]})
     svy, _ = prepare(cfg, *frames(cfg))
-    for method in ("stepwise", "aic"):
+    for method in ("sae_auto", "stepwise_backward", "stepwise_forward", "aic_backward", "aic_forward",
+                   "vselect_best", "vselect_forward", "vselect_backward"):
         a = fitmodel.select(cfg, svy, method)
-        assert {"educ", "elec", "hhsize"} <= set(a.xvarlist) and set(a.xvarlist) <= set(cfg.covariates)
+        assert {"educ", "elec", "hhsize"} <= set(a.xvarlist) and set(a.xvarlist) <= set(cfg.covariates), method
+    assert fitmodel.select(cfg, svy).method == "sae auto model"
 
 
 # ---- benchmarking and direct estimates ----

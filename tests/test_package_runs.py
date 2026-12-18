@@ -53,7 +53,7 @@ def test_package_written_by_every_run(two_runs):
     wb.close()
     figs = [p.name for p in (rd / package.FIGURES).iterdir()]
     assert any(f.startswith("map_") for f in figs) and any(f.startswith("diagnostics_") for f in figs)
-    assert all((rd / package.FIGURES / f).read_text().startswith("<svg xmlns=") for f in figs if f.endswith(".svg"))
+    assert all((rd / package.FIGURES / f).read_text(encoding="utf-8").startswith("<svg xmlns=") for f in figs if f.endswith(".svg"))
 
 
 def test_model_sheet_matches_step3_fit(two_runs):

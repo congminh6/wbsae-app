@@ -78,7 +78,7 @@ def test_map_from_run(demo, tmp_path, monkeypatch):
         time.sleep(0.25)
     assert runner.status(rd)["state"] == "done", runner.log_tail(rd)
     rep = (rd / "report.html").read_text(encoding="utf-8")
-    assert "6. Results" in rep and "number of poor, by" in rep and rep.count("<path d=") >= 400
+    assert "7. Results" in rep and "number of poor, by" in rep and rep.count("<path d=") >= 400
     est = results.load(rd)
     col = next(c for c in results.indicator_columns(est) if c.startswith("avg_fgt0"))
     svg, m = results.map_svg(est, demo, col, 0, label="Headcount")

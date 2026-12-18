@@ -271,12 +271,13 @@ def twentile(cfg, fit: dict, folds: int = 10, reps: int = 50, seed: int = 202612
             if te.sum() == 0 or tr.sum() == 0:
                 continue
             try:   # a refit on few areas can fail (area-effect variance below zero): skip that fold only
-                r = wbsae.fit_lmm(D[tr].reset_index(drop=True), "y", cols, "area", weights="w", varest=varest).fit
+                res = wbsae.fit_lmm(D[tr].reset_index(drop=True), "y", cols, "area", weights="w", varest=varest)
             except Exception:  # noqa: BLE001
                 failed += 1
                 continue
-            b = np.asarray(r.b_gls, float)
-            mu = X[te] @ b
+            r = res.fit
+            # a refit can drop a covariate that is collinear in the training areas: predict with what it kept
+            mu = res.predict_xb(D[te])
             cnt += _sim_shares(mu, math.sqrt(max(float(r.sigma_eta2), 0.0)), area[te], float(r.sigma_eps2), w[te],
                                lines, reps, rng) * w[te].sum()
             wsum += w[te].sum()
