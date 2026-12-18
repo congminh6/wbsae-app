@@ -21,7 +21,7 @@ machines on every push.
 1. Move the two workflows into place (they could not be written there remotely):
    `mkdir .github\workflows` then move `docs\publishing\ci.yml` and `docs\publishing\release.yml`
    into it. Then create the repository and push this folder (`git init`, add, commit, push). The zip leaves out
-   tests, screenshots and the workflows (`export-ignore` in `.gitattributes`).
+   tests, screenshots, the workflows, developer scripts and design notes (`export-ignore` in `.gitattributes`).
 2. Settings, Actions: allow workflows. The first push runs `ci.yml`; check the two launcher jobs.
 
 ## PyPI, so users can `pip install wbsae-app` (later)

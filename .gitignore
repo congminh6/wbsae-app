@@ -11,3 +11,8 @@ wbsae_source.txt
 build/
 /examples/
 *PCACL-PF5X5S6L*
+# local only: reference materials, agent notes, editor settings
+/old/
+/CLAUDE.md
+/LOCAL_AGENT*.md
+/.vscode/

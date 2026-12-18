@@ -1,7 +1,7 @@
 # Lao report versus app report
 
 The comparison below uses the Table of Contents, tables and figures in
-`old/Poverty Map_Report_Eng.pdf`.
+`old/Poverty Map_Report_Eng.pdf` (kept locally; the `old/` folder is not in git).
 
 | Lao report section | App report section | Status |
 |---|---|---|

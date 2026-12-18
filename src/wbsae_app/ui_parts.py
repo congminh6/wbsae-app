@@ -520,9 +520,8 @@ puts runs with different settings side by side; <i>All results (.zip)</i> holds 
 figures, report and scripts.</li></ol>
 <p><b>Layout.</b> <i>Long page</i> shows each step in full; <i>Tabs</i> (top right) turns the parts of a step
 into sub-tabs. The choice is kept in this browser.</p>
-<p><b>Walkthrough.</b> A screen-by-screen guide is kept in
-<code>docs/walkthrough/walkthrough.md</code>. Rerun
-<code>python scripts/make_walkthrough.py</code> after UI changes; add <code>--video</code> to record a WebM.</p>
+<p><b>Walkthrough.</b> Choose <i>Start guided Albania example</i> on the start page for a pointing tour
+of the controls; you can jump to any stage and close it at any time.</p>
 <p>You can move freely between steps. Only Run waits for a readiness check without errors, and any
 change to the settings asks for a new check.</p>"""),
     "methods": ("Methods", """

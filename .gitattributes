@@ -6,4 +6,10 @@ tests export-ignore
 .github export-ignore
 docs/screenshots export-ignore
 scripts/make_albania_example.py export-ignore
+scripts/make_walkthrough.py export-ignore
+scripts/check_compat.py export-ignore
+scripts/set_wbsae_source.py export-ignore
+scripts/vendor_wbsae.py export-ignore
+docs/DESIGN.md export-ignore
+docs/REPORT_COMPARISON.md export-ignore
 wbsae_source.example.txt export-ignore
