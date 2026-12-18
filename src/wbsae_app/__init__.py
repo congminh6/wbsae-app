@@ -1,5 +1,5 @@
 """wbsae-app: guided interface for unit-level small area estimation with wbsae."""
-__version__ = "0.11.0"
+__version__ = "0.11.1"
 APP_NAME = "Small Area Estimation Studio"
 
 

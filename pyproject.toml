@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wbsae-app"
-version = "0.11.0"
+version = "0.11.1"
 description = "Guided interface for unit-level small area estimation of poverty with wbsae"
 readme = "README.md"
 requires-python = ">=3.10"

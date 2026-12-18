@@ -1089,6 +1089,7 @@ def server(input, output, session):
                  ui.tags.br(),
                  ui.tags.small("Released 2026-12-18")),
             ui.tags.ul(
+                ui.tags.li("Windows launcher: setup works where hard links are refused; clearer errors."),
                 ui.tags.li("Small Area Estimation Studio: new name, Guides and Notes menus, software check."),
                 ui.tags.li("Python, R and Stata code for each section, and a Lao-style final report."),
                 ui.tags.li("Covariate selection: sae auto model, stepwise and vselect."),

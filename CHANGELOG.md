@@ -3,6 +3,17 @@
 Each release lists **Fixes that can change results** first: users who ran an earlier version
 should rerun the affected models.
 
+## 0.11.1 (2026-12-18)
+
+Fixes for the one-click Windows launcher (`launch\Start_App.bat`).
+
+* **Fixed: setup failed on computers where OneDrive or policy refuses hard links** ("incompatible
+  hardlinks", os error 396). The launcher now has uv copy packages instead of linking them.
+* **Fixed: after a failed setup the launcher stopped with "The system cannot find the batch label
+  specified"** instead of explaining the problem. Setup errors now show the usual hints (including one
+  for this error), and a computer that blocks uv itself is told to use `Start_App_Python.bat`.
+* Test: every `goto` and `call` target in the Windows launchers exists.
+
 ## 0.11.0 (2026-12-18)
 
 Renamed **Small Area Estimation Studio**. wbsae now comes from PyPI.
