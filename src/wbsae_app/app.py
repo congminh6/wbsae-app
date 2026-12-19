@@ -34,7 +34,7 @@ from .data import numeric_columns, read_table
 from .methods import FGT, INDICATORS, METHODS, TRANSFORMS
 from .prep import derived_names, prepare
 from .readiness import ERROR, WARNING, check, has_errors
-from .ui_parts import CSS, HELP, JS, hero_svg, lab, note, sec
+from .ui_parts import CSS, HELP, JS, STEP_LOOK, icon, lab, note, sec
 from .worker import STAGES
 
 STEPS = [("data", "Input data", "Select the survey and the census, and say what one census row is."),
@@ -108,8 +108,9 @@ WALKTHROUGH = {
 
 def nav(step: str):
     i = IDS.index(step)
-    back = ui.input_action_button(f"back_{step}", "< Back") if i > 0 else ui.span()
-    nxt = ui.input_action_button(f"next_{step}", "Next >", class_="btn-primary") if i < len(IDS) - 1 else ui.span()
+    back = ui.input_action_button(f"back_{step}", "< Back", class_="wb-btn-glass") if i > 0 else ui.span()
+    nxt = (ui.input_action_button(f"next_{step}", "Next >", class_="btn-primary wb-btn-primary")
+           if i < len(IDS) - 1 else ui.span())
     return ui.div(back, nxt, class_="wb-nav")
 
 
@@ -203,8 +204,8 @@ def report_panel(run_dir):
 def step_panel(step: str, *content):
     i = IDS.index(step)
     _, title, sub = STEPS[i - 1]
-    head = ui.div(ui.div(str(i), class_="n"),
-                  ui.div(ui.h5(f"Step {i} – {title}"), ui.p(sub)), class_="wb-stephead")
+    head = ui.div(ui.div(ui.div(f"Step {i} of {len(STEPS)}", class_="wb-eyebrow"), ui.h1(title),
+                         ui.p(sub, class_="wb-sub")), class_="wb-pagehead wb-stephead")
     tips = {
         "run": ("Click Run model and wait for completion. Open the run log if it fails.",
                 "A successful run shows See the results. Earlier results may remain visible until a new run completes."),
@@ -214,7 +215,8 @@ def step_panel(step: str, *content):
                     "If a report is missing, check the run log."),
     }
     tip = walkthrough_tip(*tips[step]) if step in tips else None
-    return ui.nav_panel(title, ui.div(head, tip, ui.output_ui(f"todo_{step}"), *content, nav(step), class_="wb-card"),
+    return ui.nav_panel(title, ui.div(head, tip, ui.output_ui(f"todo_{step}"), *content, nav(step),
+                                      class_=f"wb-card wb-step wb-step-{step}"),
                         value=step)
 
 
@@ -225,59 +227,116 @@ def file_field(id_: str, label, tip: str):
 
 
 def front_page():
-    return ui.nav_panel("Start", ui.div(
-        ui.div(ui.div("Small area estimation", class_="kick"),
-               ui.h1("Poverty and welfare,", ui.br(), "area by area."),
+    head = ui.div(
+        ui.div(ui.div("Small Area Estimation Studio", class_="wb-eyebrow"),
+               ui.h1("Poverty and welfare, area by area"),
                ui.p("Combine a household survey with a census to estimate poverty and inequality for every area, "
-                    "with a measure of uncertainty for each estimate."),
-               ui.div(ui.input_action_button("new_run", "New model run  →", class_="btn-cta"),
-                      ui.input_action_button("demo_run", "Try the demo", class_="btn-ghost"),
-                      ui.input_action_button("albania_run", "Albania example", class_="btn-ghost",
-                                             title="Real municipal boundaries of Albania with a simulated census "
-                                                   "and household survey"),
-                      style="display:flex;gap:.6rem;margin-top:1rem"),
-               ui.p("Seven guided steps. Settings are saved with every run.",
-                    style="font-size:.8rem;margin-top:.6rem"),
-               ui.input_action_button("walkthrough_start", "Start guided Albania example",
-                                      class_="btn-ghost"),
-               ui.p("Load the example and explore its controls, with the option to jump to any stage.",
-                    style="font-size:.8rem;margin-top:.4rem")),
-        ui.div(hero_svg()),
-        ui.div(ui.div(ui.tags.b("Estimate"), ui.span("CensusEB, EB and ELL with bootstrap MSE, at every level of the area code.")),
-               ui.div(ui.tags.b("Reproduce"), ui.span("Each run saves its settings and the same run as Python, R and Stata scripts.")),
-               ui.div(ui.tags.b("Check"), ui.span("Data readiness checks before every run; intervals for every estimate.")),
-               class_="wb-feat"),
-        class_="wb-hero"),
-        ui.div(ui.div(ui.h6("Software and packages"),
-                      ui.p("Check the software used by this Studio. R and Stata are optional and are only needed "
-                           "to run their generated scripts." + ("" if LOCAL else " Checks run on the server."),
-                           class_="text-muted", style="font-size:.85rem"),
-                      ui.input_action_button("check_environment", "Check software", class_="btn-sm"),
-                      ui.output_ui("environment_status"),
-                      ui.tags.details(ui.tags.summary("One-time package setup"),
-                          ui.p("Python 3.10 or newer, from the extracted Studio folder (Windows):"),
-                          ui.tags.pre(r"python -m pip install ."),
-                          ui.p("macOS or Linux:"),
-                          ui.tags.pre("python3 -m pip install ."),
-                          ui.p("R: install the wbsae source archive supplied by the maintainer, replacing the path:"),
-                          ui.tags.pre('install.packages("path/to/wbsae.tar.gz", repos = NULL, type = "source")\n'
-                                      "library(wbsae)"),
-                          ui.p("For R, install haven to read Stata files or arrow to read Parquet files."),
-                          ui.p("Stata:"),
-                          ui.tags.pre("ssc install sae\nwhich sae"),
-                          ui.p("Stata model checks require Stata 16 or newer."),
-                          style="font-size:.82rem;margin-top:.7rem"),
-                      class_="wb-card"), class_="wb-load"),
-        ui.div(ui.div(ui.h6("Load saved settings"),
-                      ui.layout_columns(
-                          ui.div(ui.input_selectize("recent", "A previous run", choices={}, width="100%"),
-                                 ui.input_action_button("load_recent", "Load")),
-                          ui.div(ui.div(ui.input_text("load_path", "Or a config.yml file", width="100%"),
-                                        ui.input_action_button("browse_load_path", "Browse…") if LOCAL else None,
-                                        class_="wb-file"),
-                                 ui.input_action_button("load_cfg", "Load file"))),
-                      class_="wb-card"), class_="wb-load"),
-        value="start")
+                    "with a measure of uncertainty for each estimate.", class_="wb-sub")),
+        ui.div(ui.input_action_button("new_run", "New model run  \u2192", class_="wb-btn-primary"),
+               class_="wb-headctl"),
+        class_="wb-pagehead")
+    kpis = ui.div(*[ui.div(ui.div(label, class_="l"), ui.div(value, class_="v"), ui.div(sub, class_="s"),
+                           class_="wb-glass wb-kcard")
+                    for label, value, sub in (
+                        ("Guided steps", "7", "from your files to the final report"),
+                        ("Estimation methods", "3", "CensusEB, EB and ELL, bootstrap MSE"),
+                        ("Interval for every area", "95%", "with standard error and CV"),
+                        ("Scripts with every run", "3", "Python, R and Stata"))],
+                  class_="wb-kgrid")
+    names = ["Shkoder", "Kukes", "Lezhe", "Diber", "Durres", "Tirane", "Elbasan", "Fier",
+             "Berat", "Korce", "Vlore", "Gjirokaster"]
+    shades = ["#fde3cf", "#f4a66c", "#f8c4a0", "#e8704f", "#fbd5bb", "#fde7d6", "#f3a067", "#f8c09a",
+              "#f8c4a0", "#f3a067", "#fbd5bb", "#fde7d6"]
+    tile_map = ui.div(
+        ui.div(ui.tags.b("Poverty map"), ui.span("Tile map, example shading"), class_="wb-ct"),
+        ui.div(*[ui.div(n, style=f"background:{c}") for n, c in zip(names, shades)], class_="wb-tilemap"),
+        ui.div(ui.span("Lower"), ui.tags.i(), ui.span("Higher"), class_="wb-legend"),
+        ui.p("Your estimates appear here after a run, as a map with the boundaries you choose.", class_="wb-foot"),
+        class_="wb-card2")
+    steps = ui.div(
+        ui.div(ui.tags.b("How a model run works"), ui.span("7 steps"), class_="wb-ct"),
+        ui.tags.table(
+            ui.tags.thead(ui.tags.tr(ui.tags.th("Step"), ui.tags.th("What you do"))),
+            ui.tags.tbody(*[ui.tags.tr(ui.tags.td(ui.div(icon(*STEP_LOOK[s], "xs"), ui.span(f"{i}. {t}"),
+                                                         class_="wb-stepcell")),
+                                       ui.tags.td(sub))
+                            for i, (s, t, sub) in enumerate(STEPS, 1)]),
+            class_="wb-tbl"),
+        class_="wb-card2")
+    software = ui.div(
+        ui.div(ui.tags.b("Software and packages"), ui.span("R and Stata optional"), class_="wb-ct"),
+        ui.tags.ul(ui.tags.li("Python and the wbsae package"),
+                   ui.tags.li("R and the R wbsae package, to run the R scripts"),
+                   ui.tags.li("Stata and sae, to run the Stata scripts"), class_="wb-dots"),
+        ui.input_action_button("check_environment", "Check software", class_="wb-btn-glass btn-sm"),
+        ui.output_ui("environment_status"),
+        ui.tags.details(ui.tags.summary("One-time package setup"),
+            ui.p("Python 3.10 or newer, from the extracted Studio folder (Windows):"),
+            ui.tags.pre(r"python -m pip install ."),
+            ui.p("macOS or Linux:"),
+            ui.tags.pre("python3 -m pip install ."),
+            ui.p("R: install the wbsae source archive supplied by the maintainer, replacing the path:"),
+            ui.tags.pre('install.packages("path/to/wbsae.tar.gz", repos = NULL, type = "source")\n'
+                        "library(wbsae)"),
+            ui.p("For R, install haven to read Stata files or arrow to read Parquet files."),
+            ui.p("Stata:"),
+            ui.tags.pre("ssc install sae\nwhich sae"),
+            ui.p("Stata model checks require Stata 16 or newer."),
+            style="font-size:.82rem;margin-top:.7rem"),
+        ui.p("Checks run on the server." if not LOCAL else "", class_="wb-foot"),
+        class_="wb-card2")
+
+    def tile(id_, title, sub, ico, color, tip=None):
+        kw = {"title": tip} if tip else {}
+        kw["aria-label"] = f"{title}: {sub}"
+        return ui.input_action_button(id_, ui.TagList(icon(ico, color, "xs"), ui.tags.b(title), ui.span(sub),
+                                                      ui.span("\u2192", class_="go")),
+                                      class_="wb-tile", **kw)
+    start = ui.div(
+        ui.div(ui.tags.b("Start from an example"), ui.span("no files needed"), class_="wb-ct"),
+        ui.div(tile("walkthrough_start", "Guided example", "Albania; the guide points to each control",
+                    "compass", "c-purple"),
+               tile("demo_run", "Demo", "Simulated data, a full run in seconds", "run", "c-orange"),
+               tile("albania_run", "Albania", "Real municipal boundaries, simulated households", "results",
+                    "c-green", "Real municipal boundaries of Albania with a simulated census and household survey"),
+               class_="wb-tiles3"),
+        class_="wb-card2")
+    load = ui.div(
+        ui.div(ui.tags.b("Load saved settings"), ui.span("every run saves its settings"), class_="wb-ct"),
+        ui.div(ui.div(ui.input_selectize("recent", "A previous run", choices={}, width="100%"),
+                      ui.div(ui.input_action_button("load_recent", "Load", class_="wb-btn-glass btn-sm"),
+                             class_="wb-btns"),
+                      class_="wb-loadrow"),
+               ui.div(ui.input_text("load_path", "Or a config.yml file", width="100%"),
+                      ui.div(ui.input_action_button("browse_load_path", "Browse\u2026", class_="wb-btn-glass btn-sm")
+                             if LOCAL else None,
+                             ui.input_action_button("load_cfg", "Load file", class_="wb-btn-glass btn-sm"),
+                             class_="wb-btns"),
+                      class_="wb-loadrow"),
+               class_="wb-grid-even"),
+        class_="wb-card2")
+    return ui.nav_panel("Start", ui.div(head, kpis,
+                                        ui.div(tile_map, steps, class_="wb-grid-a"),
+                                        ui.div(software, start, load, class_="wb-grid-b"),
+                                        class_="wb-landing"),
+                        value="start")
+
+
+def dock():
+    """The step buttons as a floating icon dock (static buttons; the wb-stepper message colours them)."""
+    steps = [ui.input_action_button(f"go_{s}", ui.TagList(icon(*STEP_LOOK[s]), ui.span(str(i), class_="n"),
+                                                          ui.span(t, class_="lbl")))
+             for i, (s, t, _) in enumerate(STEPS, 1)]
+    help_svg = ui.HTML('<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/>'
+                       '<path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.4"/><path d="M12 16.8h.01"/></svg>')
+    return ui.div(
+        ui.div(*steps, class_="wb-steps"),
+        ui.div(class_="wb-dock-sep"),
+        ui.tags.button(ui.span(help_svg, class_="wb-ico c-plain"), ui.span("How to run a model", class_="lbl"),
+                       type="button", class_="btn wb-dock-btn", onclick="document.getElementById('help_steps').click()"),
+        ui.tags.button(ui.span(__version__, class_="wb-ico c-plain wb-ver"), ui.span("About this Studio", class_="lbl"),
+                       type="button", class_="btn wb-dock-btn", onclick="document.getElementById('notes_about').click()"),
+        class_="wb-dock", role="navigation", **{"aria-label": "Steps"})
 
 
 def guides_menu():
@@ -299,15 +358,24 @@ def notes_menu():
 
 app_ui = ui.page_fluid(
     ui.tags.style(CSS), ui.tags.script(JS),
-    ui.div(ui.div(ui.input_action_link("go_start", APP_NAME),
-                  ui.tags.small("Small area estimation and poverty mapping"), class_="wb-brand"),
-           ui.div(ui.div(ui.tags.button("Long page", type="button", class_="btn btn-sm", **{"data-layout": "long"},
+    ui.div(ui.div(icon("grid", "c-blue", "sm"),
+                  ui.div(ui.input_action_link("go_start", APP_NAME),
+                         ui.tags.small("Small area estimation and poverty mapping"), class_="wb-brand"),
+                  class_="wb-brandrow"),
+           ui.div(ui.div(ui.tags.button("Side", type="button", class_="btn btn-sm", **{"data-dock": "side"},
+                                        onclick="wbSetDock('side')"),
+                         ui.tags.button("Top", type="button", class_="btn btn-sm", **{"data-dock": "top"},
+                                        onclick="wbSetDock('top')"),
+                         class_="btn-group wb-layout wb-dockmode", title="Step menu at the side or at the top",
+                         **{"aria-label": "Step menu position"}),
+                  ui.div(ui.tags.button("Long page", type="button", class_="btn btn-sm", **{"data-layout": "long"},
                                         onclick="wbSetLayout('long')"),
                          ui.tags.button("Tabs", type="button", class_="btn btn-sm", **{"data-layout": "tabs"},
                                         onclick="wbSetLayout('tabs')"),
                          class_="btn-group wb-layout", title="Show each step as one long page, or its parts as tabs"),
                   guides_menu(), notes_menu(),
                   style="display:flex;gap:.4rem"), class_="wb-top"),
+    dock(),
     ui.div(
         ui.panel_conditional("input.wizard !== 'start'",
             ui.div(walkthrough_stage_select("wb-tour-stage", "Walkthrough starting stage"),
@@ -338,12 +406,9 @@ app_ui = ui.page_fluid(
         ui.div(id="wb-tour-arrow", class_="wb-tour-arrow", style="display:none", **{"aria-hidden": "true"}),
         ui.panel_conditional(
             "input.wizard !== 'start'",
-            ui.div(ui.h4("Configure your model run"),
-                   ui.div(ui.download_button("save_cfg", "Save settings", class_="btn-sm btn-outline-secondary"),
-                          ui.input_action_button("to_load", "Load settings", class_="btn-sm btn-outline-secondary"),
-                          style="display:flex;gap:.4rem"), class_="wb-head"),
-            ui.div(*[ui.input_action_button(f"go_{s}", ui.TagList(ui.span(str(i + 1), class_="n"), t))
-                     for i, (s, t, _) in enumerate(STEPS)], class_="wb-steps")),
+            ui.div(ui.div(ui.download_button("save_cfg", "Save settings", class_="btn-sm wb-btn-glass"),
+                          ui.input_action_button("to_load", "Load settings", class_="btn-sm wb-btn-glass"),
+                          style="display:flex;gap:.4rem"), class_="wb-head")),
         ui.navset_hidden(
             front_page(),
             step_panel("data",
@@ -792,6 +857,7 @@ app_ui = ui.page_fluid(
                            for name, key, fname in (("Python", "python", "run.py"), ("R", "r", "run.R"),
                                                     ("Stata", "stata", "run.do"))]), class_="wb-code-panel")),
             step_panel("run",
+                       part("Run model"),
                        ui.output_ui("run_gate"),
                        ui.div(ui.input_action_button("run_btn", "Run model", class_="btn-success"),
                               ui.input_action_button("stop_btn", "Stop", class_="btn-outline-danger"),

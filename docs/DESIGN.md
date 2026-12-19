@@ -21,10 +21,14 @@ screens ──► RunConfig ──► readiness check ──► worker (backgrou
 * **Hidden steps, not rebuilt steps.** The wizard steps are panels of a hidden navset, so every input
   keeps its value while another step is shown. Building step contents with `render.ui` would
   reset off-screen inputs.
-* **Static step buttons.** The numbered step buttons are created once; their colours (green done,
-  amber missing, blue current) are set by a custom message (`wb-stepper`, script in `ui_parts.py`).
-  Re-rendering buttons would reset their click counts.
-* **Look.** Styles, help texts and the front-page illustration are in `ui_parts.py`. Browse buttons
+* **Static step buttons.** The step buttons are created once, as icon tiles in the step dock (`dock()` in
+  `app.py`); their status (green done, amber missing, blue current) is set by a custom message (`wb-stepper`,
+  script in `ui_parts.py`). Re-rendering buttons would reset their click counts. The dock sits at the side
+  or, as a horizontal bar, at the top (`wbSetDock`, remembered in the browser); only CSS changes between the two.
+* **Look.** Styles, icons and help texts are in `ui_parts.py`: a glass frame (top bar, dock, headline cards)
+  over a warm background, white cards per step part, dark code panels, and the Inter font bundled in
+  `www/fonts/` (SIL Open Font License, licence alongside) so it works offline. Keep blur on the frame, not on
+  large tables. Inputs and buttons share one height (`--ctl`) so rows line up. Browse buttons
   and "Open the run folder" appear only when the app runs on the user's computer (`WBSAE_APP_LOCAL`,
   set by the launcher); a hosted version shows path fields only.
 * **Soft gating.** Next always works; incomplete steps show an amber note. Only Run is blocked,
