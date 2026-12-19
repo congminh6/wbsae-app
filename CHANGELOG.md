@@ -3,6 +3,22 @@
 Each release lists **Fixes that can change results** first: users who ran an earlier version
 should rerun the affected models.
 
+## 0.12.0 (2026-12-18)
+
+New look. No change to the estimation, the settings or the scripts: results are the same as 0.11.1.
+
+* **Glass frame and step dock:** the step buttons are coloured icon tiles with status chips (done, missing,
+  current). Choose **Side** (a vertical dock) or **Top** (a horizontal bar) in the top bar; the choice is kept
+  in the browser.
+* **Start page as a dashboard:** headline cards, an example tile map, the seven steps, examples, software
+  check and saved settings. It fills wide screens.
+* **Every step:** a "Step n of 7" header, one card per section, pill tabs in Tabs mode, and a Back/Next bar that
+  stays at the bottom of the screen. Code panels are dark cards with Python, R and Stata tabs.
+* **Results:** on wide screens the OLS, GLS and alpha models sit side by side, and the survey-vs-model
+  comparison next to the map.
+* Inter font, bundled so it works offline. Inputs and buttons share one height and line up; blue buttons keep
+  their colour on hover; notifications no longer cover the Next button.
+
 ## 0.11.1 (2026-12-18)
 
 Fixes for the one-click Windows launcher (`launch\Start_App.bat`).
