@@ -35,7 +35,7 @@ dev = ["pytest>=7", "playwright>=1.55"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-wbsae_app = ["examples/*.zip", "*.R", "*.do"]
+wbsae_app = ["examples/*.zip", "*.R", "*.do", "www/fonts/*"]
 
 # Where every user gets wbsae: PyPI (the version pinned above and in uv.lock).
 # Switch with: uv run python scripts/set_wbsae_source.py wheel | url | git | pypi

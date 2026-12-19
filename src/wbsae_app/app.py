@@ -3259,4 +3259,4 @@ def server(input, output, session):
         return str(runs.workbook(rs, input.rc_ind(), int(input.rc_level()), Path(tempfile.mkdtemp()) / "cmp.xlsx"))
 
 
-app = App(app_ui, server)
+app = App(app_ui, server, static_assets=Path(__file__).resolve().parent / "www")
